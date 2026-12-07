@@ -7,7 +7,7 @@ const stack = ['Astro', 'React', 'Svelte', 'TypeScript', 'Cloudflare Workers', '
 
 <Base
   title="paulkroy.tech case study"
-  description="How Paul Roy built this portfolio: a static Astro site with React and Svelte islands, a Cloudflare Worker that monitors client sites every 5 minutes, and a rate-limited Workers AI chat assistant."
+  description="How Paul Roy built this portfolio: a static Astro site with React and Svelte islands, a Cloudflare Worker that monitors client sites every 10 minutes, and a rate-limited Workers AI chat assistant."
 >
   <article class="container case">
     <a class="back mono" href="/work">← All work</a>
@@ -45,7 +45,7 @@ const stack = ['Astro', 'React', 'Svelte', 'TypeScript', 'Cloudflare Workers', '
         status board is a Svelte island. Each loads only when it scrolls into view.
       </p>
       <p>
-        <strong>Uptime monitoring on the edge.</strong> A Cloudflare Worker cron runs every 5 minutes, requests every
+        <strong>Uptime monitoring on the edge.</strong> A Cloudflare Worker cron runs every 10 minutes, requests every
         client site in parallel with a 10-second timeout, and writes the status and response time to a D1 (SQLite)
         database in one batch, pruning rows older than 30 days. A small JSON API aggregates uptime and median response
         times and is cached at the edge for 60 seconds.
