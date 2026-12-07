@@ -6,8 +6,10 @@
 //   result in D1.
 // - GET /api/status returns uptime and response-time stats for the status board.
 // - POST /api/chat answers visitor questions with an open model (see chat.ts).
+// - POST /api/contact emails contact-form messages to Paul (see contact.ts).
 
 import { handleChat } from './chat';
+import { handleContact } from './contact';
 
 interface Env {
   ASSETS: Fetcher;
@@ -15,6 +17,8 @@ interface Env {
   AI: Ai;
   CHAT_LIMIT_IP: RateLimit;
   CHAT_LIMIT_SITE: RateLimit;
+  CONTACT_LIMIT_IP: RateLimit;
+  EMAIL: SendEmail;
 }
 
 interface Site {
@@ -156,6 +160,11 @@ export default {
     if (url.pathname === '/api/chat') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
       return handleChat(request, env);
+    }
+
+    if (url.pathname === '/api/contact') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      return handleContact(request, env);
     }
 
     if (url.pathname.startsWith('/api/')) {

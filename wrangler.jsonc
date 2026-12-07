@@ -28,7 +28,13 @@
   // Chat limits. Per visitor (keyed by IP) and site-wide, so a crowd of IPs can't run up the bill.
   "ratelimits": [
     { "name": "CHAT_LIMIT_IP", "namespace_id": "7101", "simple": { "limit": 10, "period": 60 } },
-    { "name": "CHAT_LIMIT_SITE", "namespace_id": "7102", "simple": { "limit": 60, "period": 60 } }
+    { "name": "CHAT_LIMIT_SITE", "namespace_id": "7102", "simple": { "limit": 60, "period": 60 } },
+    // Contact form: a few messages a minute per visitor is plenty for a person, and stops floods.
+    { "name": "CONTACT_LIMIT_IP", "namespace_id": "7103", "simple": { "limit": 3, "period": 60 } }
+  ],
+  // Contact form email (Cloudflare Email Service). Locked to one recipient so the binding can only ever email Paul.
+  "send_email": [
+    { "name": "EMAIL", "allowed_destination_addresses": ["paulkroy2000@gmail.com"], "allowed_sender_addresses": ["contact@paulkroy.tech"] }
   ],
   "triggers": {
     // Check every client site every 5 minutes.

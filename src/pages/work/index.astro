@@ -18,6 +18,11 @@ const ordered = [...projects.filter((p) => p.data.featured), ...projects.filter(
       </div>
       <p>Real businesses with real customers. Every project links to the live site, so you can see it working.</p>
     </div>
+    <a class="own" href="/work/paulkroy-tech">
+      <span class="eyebrow">Personal project</span>
+      <strong>paulkroy.tech</strong>
+      <span class="muted">Astro, React and Svelte islands on Cloudflare Workers, D1 and Workers AI. Read how this site is built →</span>
+    </a>
     <div class="grid-tools">
       <LayoutToggle target="work-grid" />
     </div>
@@ -29,5 +34,17 @@ const ordered = [...projects.filter((p) => p.data.featured), ...projects.filter(
 
 <style>
   h1 { font-size: var(--step-3); margin-top: 0.5rem; }
+  .own {
+    display: grid;
+    gap: 0.4rem;
+    margin-bottom: 2.5rem;
+    padding: 1.5rem;
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    border-radius: var(--radius);
+    background: var(--surface);
+    text-decoration: none;
+  }
+  .own strong { font-size: var(--step-2); }
+  .own:hover { border-color: var(--accent); }
   .grid-tools { display: flex; justify-content: flex-end; margin-bottom: 1.5rem; }
 </style>

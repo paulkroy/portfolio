@@ -5,29 +5,30 @@ import MapLive, { type Pin } from '../components/MapLive';
 import ProjectCard from '../components/ProjectCard.astro';
 import LayoutToggle from '../components/LayoutToggle.astro';
 import StatusBoard from '../components/StatusBoard.svelte';
-import { getProjects } from '../lib/projects';
+import { getProjects, onMap } from '../lib/projects';
 import { site } from '../data/site';
 
 const projects = await getProjects();
 const featured = projects.filter((p) => p.data.featured);
 const pins: Pin[] = projects
-  .filter((p) => p.data.location !== 'Online store')
+  .filter((p) => onMap(p.data.location))
   .map((p) => ({ slug: p.id, name: p.data.name, industry: p.data.industry, location: p.data.location, coords: p.data.coords }));
-const suburbs = new Set(projects.map((p) => p.data.location).filter((l) => l !== 'Online store'));
+const suburbs = new Set(projects.map((p) => p.data.location).filter(onMap));
 ---
 
 <Base>
   <section class="hero container">
     <div class="intro anim-page-in" data-xray="fluid-type">
-      <p class="eyebrow">{site.role} · {site.location}</p>
+      <p class="eyebrow">{site.role} · Frontend &amp; full-stack · {site.location}</p>
       <h1>I design and build websites for Melbourne businesses.</h1>
       <p class="lede">
-        Ten of them are live right now, from a family-law firm to a Yarra Valley strawberry farm. I use WordPress and
+        {projects.length} of them are live right now, from a family-law firm to a Yarra Valley strawberry farm. I use WordPress and
         Bricks for clients who need to edit their own site, and Astro, TypeScript and Cloudflare when the job calls for code.
       </p>
       <div class="actions">
         <a class="btn btn--primary" href="/work">See the work</a>
         <a class="btn" href={`mailto:${site.email}`}>Email me</a>
+        <a class="btn" href={site.resume}>Résumé (PDF)</a>
       </div>
       <dl class="stats" data-xray="stats">
         <div><dt>Live client sites</dt><dd>{projects.length}</dd></div>
@@ -61,7 +62,7 @@ const suburbs = new Set(projects.map((p) => p.data.location).filter((l) => l !==
       <h2>Live status</h2>
       <p>
         I don't just launch sites, I keep them running. A Cloudflare Worker checks every one of them every 5 minutes.
-        <a href="/status">How it works →</a>
+        <a href="/status">How it works →</a> · <a href="/work/paulkroy-tech">How this site is built →</a>
       </p>
     </div>
     <div data-xray="status-board">

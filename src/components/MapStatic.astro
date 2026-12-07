@@ -1,7 +1,7 @@
 ---
 // Zero-JS SVG map of where the client work is. Plots each project's
 // coordinates onto a simple equirectangular grid centred near the CBD.
-import type { Project } from '../lib/projects';
+import { onMap, type Project } from '../lib/projects';
 
 interface Props {
   projects: Project[];
@@ -25,8 +25,8 @@ const gridLng = [144.9, 145.0, 145.1, 145.2, 145.3, 145.4];
 const gridLat = [-37.6, -37.7, -37.8, -37.9];
 const rings = [10, 20, 30, 40];
 
-// Online-only businesses have no physical location to plot.
-const located = projects.filter((p) => p.data.location !== 'Online store');
+// Online-only and city-wide businesses have no suburb to plot.
+const located = projects.filter((p) => onMap(p.data.location));
 const pins = located.map((p) => ({
   slug: p.id,
   name: p.data.name,
