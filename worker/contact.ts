@@ -1,14 +1,16 @@
 // POST /api/contact: emails a contact-form message to Paul through Cloudflare Email Service.
 //
-// Works with and without JavaScript: the contact page posts JSON with fetch, and a plain
-// HTML form post (no JS) gets a redirect to /contact-sent or back to /contact?error=1.
+// The contact page posts JSON with fetch. A plain HTML form post still gets a redirect to
+// /contact-sent or back to /contact?error=1, but Turnstile needs JavaScript, so without it
+// visitors are pointed to the email address instead.
 //
-// Spam protection without a captcha: a per-IP rate limit, a hidden honeypot field that
-// people never fill in, and a minimum time between page load and submit.
+// Spam protection: Cloudflare Turnstile (verified server-side), a per-IP rate limit, a hidden
+// honeypot field that people never fill in, and a minimum time between page load and submit.
 
 interface ContactEnv {
   EMAIL: SendEmail;
   CONTACT_LIMIT_IP: RateLimit;
+  TURNSTILE_SECRET_KEY?: string;
 }
 
 const TO = 'paulkroy2000@gmail.com';
@@ -17,7 +19,7 @@ const MIN_FILL_MS = 3_000;
 const LIMITS = { name: 100, email: 200, company: 120, message: 5_000 };
 const EMAIL_RE = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/;
 
-type Fields = { name: string; email: string; company: string; message: string; website: string; t: string };
+type Fields = { name: string; email: string; company: string; message: string; website: string; t: string; token: string };
 
 async function readFields(request: Request): Promise<Fields | null> {
   const type = request.headers.get('content-type') ?? '';
@@ -34,7 +36,15 @@ async function readFields(request: Request): Promise<Fields | null> {
     return null;
   }
   const str = (k: string) => (typeof raw[k] === 'string' ? (raw[k] as string).trim() : '');
-  return { name: str('name'), email: str('email'), company: str('company'), message: str('message'), website: str('website'), t: str('t') };
+  return {
+    name: str('name'),
+    email: str('email'),
+    company: str('company'),
+    message: str('message'),
+    website: str('website'),
+    t: str('t'),
+    token: str('cf-turnstile-response'),
+  };
 }
 
 function validate(f: Fields): string | null {
@@ -45,6 +55,28 @@ function validate(f: Fields): string | null {
     return 'One of the fields is too long.';
   }
   return null;
+}
+
+/** Checks a Turnstile token with Cloudflare. Fails closed: no secret or no token means no email. */
+async function passesTurnstile(token: string, ip: string, secret: string | undefined): Promise<boolean> {
+  if (!secret) {
+    console.error('TURNSTILE_SECRET_KEY is not set');
+    return false;
+  }
+  if (!token || token.length > 2048) return false;
+  const body = new FormData();
+  body.append('secret', secret);
+  body.append('response', token);
+  if (ip !== 'unknown') body.append('remoteip', ip);
+  try {
+    const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body });
+    const outcome = (await res.json()) as { success?: boolean; 'error-codes'?: string[] };
+    if (!outcome.success) console.warn('turnstile rejected', outcome['error-codes']);
+    return outcome.success === true;
+  } catch (err) {
+    console.error('turnstile verify failed', err);
+    return false;
+  }
 }
 
 const escapeHtml = (s: string) =>
@@ -73,6 +105,10 @@ export async function handleContact(request: Request, env: ContactEnv): Promise<
 
   const problem = validate(fields);
   if (problem) return reply(false, 400, problem);
+
+  if (!(await passesTurnstile(fields.token, ip, env.TURNSTILE_SECRET_KEY))) {
+    return reply(false, 403, 'Please complete the security check above the button and try again.');
+  }
 
   const { name, email, company, message } = fields;
   const who = company ? `${name} (${company})` : name;
