@@ -82,7 +82,7 @@ await page.screenshot({ path: \`\${slug}-\${name}.png\` });`,
   'status-board': {
     title: 'Cron → D1 → API → Svelte',
     body: [
-      'Every 5 minutes a Cloudflare cron trigger runs the Worker, which requests every client site in parallel, times the response to first byte and writes the results to D1 in one batch.',
+      'Every 10 minutes a Cloudflare cron trigger runs the Worker, which requests every client site in parallel, times the response to first byte and writes the results to D1 in one batch.',
       '/api/status aggregates uptime and medians and is edge-cached for 60 seconds. This board is a Svelte island that polls it once a minute.',
     ],
     file: 'worker/index.ts',
@@ -171,7 +171,7 @@ await env.DB.batch([
   "binding": "ASSETS",
   "run_worker_first": ["/api/*"]
 },
-"triggers": { "crons": ["*/5 * * * *"] }`,
+"triggers": { "crons": ["*/10 * * * *"] }`,
   },
   'xray-toggle': {
     title: 'This X-ray mode',

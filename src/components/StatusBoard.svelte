@@ -1,6 +1,6 @@
 <!--
   Live status board for the client sites I maintain. Data comes from
-  /api/status, which the Worker builds from 5-minute cron checks stored in D1.
+  /api/status, which the Worker builds from 10-minute cron checks stored in D1.
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
@@ -113,7 +113,7 @@
       <p class="state"><span class="dot unknown pulse" aria-hidden="true"></span> Loading live status…</p>
     {:else if checked.length === 0}
       <p class="state">
-        <span class="dot unknown pulse" aria-hidden="true"></span> Collecting data. The first checks run within 5 minutes.
+        <span class="dot unknown pulse" aria-hidden="true"></span> Collecting data. The first checks run within 10 minutes.
       </p>
     {:else}
       <p class="state">

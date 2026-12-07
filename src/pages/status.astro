@@ -5,7 +5,7 @@ import StatusBoard from '../components/StatusBoard.svelte';
 
 <Base
   title="Live status"
-  description="Live uptime and response times for the client websites Paul Roy builds and maintains, checked every 5 minutes from Cloudflare's edge."
+  description="Live uptime and response times for the client websites Paul Roy builds and maintains, checked every 10 minutes from Cloudflare's edge."
 >
   <section class="container section">
     <div class="section-head">
@@ -14,7 +14,7 @@ import StatusBoard from '../components/StatusBoard.svelte';
         <h1>Client site status</h1>
       </div>
       <p>
-        Every 5 minutes a Cloudflare Worker requests each site I've built, times the response and stores the result in
+        Every 10 minutes a Cloudflare Worker requests each site I've built, times the response and stores the result in
         a D1 database. This page reads it back through a small JSON API.
       </p>
     </div>
@@ -26,7 +26,7 @@ import StatusBoard from '../components/StatusBoard.svelte';
     <div class="how">
       <h2>How it works</h2>
       <ol>
-        <li><strong>Cron trigger.</strong> Cloudflare runs the Worker's <code>scheduled()</code> handler every 5 minutes.</li>
+        <li><strong>Cron trigger.</strong> Cloudflare runs the Worker's <code>scheduled()</code> handler every 10 minutes.</li>
         <li>
           <strong>Checks.</strong> All sites are requested in parallel with a 10-second timeout. The response time is
           the time to the first response headers, and the body is never downloaded.

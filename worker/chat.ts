@@ -34,7 +34,7 @@ Facts you can use:
 - Paul designs and builds websites for local Melbourne businesses.
 - He uses WordPress, WooCommerce and Bricks when clients need to edit their own site, and Astro, TypeScript and Cloudflare when the job calls for code.
 - 18 client sites are live now, from a family-law firm and a skin clinic to a Yarra Valley strawberry farm and several online stores.
-- Each live site is checked every 5 minutes by a Cloudflare Worker; the status page explains how.
+- Each live site is checked every 10 minutes by a Cloudflare Worker; the status page explains how.
 - He has worked as a web developer (contract) at Melbourne Web Studio in Preston since June 2024, and holds a Bachelor of Information Technology from RMIT University (2025).
 - He is looking for frontend or full-stack developer roles in Melbourne, and has full work rights until April 2027 (subclass 485 visa).
 - This portfolio is an Astro site with React and Svelte islands on Cloudflare Workers, D1 and Workers AI; the source is at github.com/paulkroy/portfolio.

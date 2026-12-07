@@ -37,8 +37,8 @@
     { "name": "EMAIL", "allowed_destination_addresses": ["paulkroy2000@gmail.com"], "allowed_sender_addresses": ["contact@paulkroy.tech"] }
   ],
   "triggers": {
-    // Check every client site every 5 minutes.
-    "crons": ["*/5 * * * *"]
+    // Check every client site every 10 minutes.
+    "crons": ["*/10 * * * *"]
   },
   "observability": { "enabled": true }
 }
