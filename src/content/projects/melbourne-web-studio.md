@@ -5,7 +5,7 @@ industry: Web agency
 location: Preston
 coords: [-37.745, 145.003]
 summary: The studio's own website, with its services, a portfolio of client projects, a blog, and enquiry and meeting-booking forms.
-stack: []
+stack: [WordPress]
 services: [Design, Development, SEO]
 featured: false
 order: 11

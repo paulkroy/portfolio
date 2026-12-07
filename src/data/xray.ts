@@ -115,6 +115,23 @@ await env.DB.batch([
   html,
 });`,
   },
+  'work-filters': {
+    title: 'Filters built from the content, not typed in',
+    body: [
+      'Every option and count comes from the project markdown at build time: the platform is worked out from each stack (Shopify, WordPress or custom code), and "Built with AI agents" from the stack too. Add a project and the filters update themselves.',
+      'Filtering is a few lines of plain TypeScript over data-* attributes on each card: options in one group are OR, groups are AND. The selection is kept in the URL, so a filtered view can be shared.',
+      'Without JavaScript the panel stays hidden and every project shows.',
+    ],
+    file: 'src/pages/work/index.astro',
+    lang: 'ts',
+    code: `// Within a group any ticked option matches (OR); across groups every group must match (AND).
+return KEYS.every((key) => {
+  const wanted = sel[key];
+  if (!wanted.length) return true;
+  const have = (card.dataset[key] ?? '').split(' ');
+  return wanted.some((w) => have.includes(w));
+});`,
+  },
   toolkit: {
     title: 'Evidence instead of skill bars',
     body: [
