@@ -46,12 +46,19 @@ async function loadSites(env: Env): Promise<Site[]> {
   return res.json();
 }
 
+// Some hosts answer automated checks from shared cloud IPs with 429 Too Many Requests
+// (Shopify's storefront bot protection does this). The site is up and serving people, it is
+// just rate-limiting the monitor, so a 429 counts as up.
+function isUp(status: number): boolean {
+  return status < 400 || status === 429;
+}
+
 /** Time a GET to the first response byte. The body is discarded unread. */
 async function checkSite(site: Site): Promise<Omit<CheckRow, 'site'>> {
   const started = Date.now();
   try {
     const res = await fetch(site.url, {
-      headers: { 'User-Agent': USER_AGENT },
+      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
       redirect: 'follow',
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cf: { cacheTtl: 0, cacheEverything: false },
@@ -60,7 +67,7 @@ async function checkSite(site: Site): Promise<Omit<CheckRow, 'site'>> {
     // fetch we want to time.
     const ms = Date.now() - started;
     await res.body?.cancel();
-    return { checked_at: started, status: res.status, ms, ok: res.status < 400 ? 1 : 0 };
+    return { checked_at: started, status: res.status, ms, ok: isUp(res.status) ? 1 : 0 };
   } catch {
     return { checked_at: started, status: 0, ms: null, ok: 0 };
   }
