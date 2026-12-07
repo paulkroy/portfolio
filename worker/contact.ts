@@ -107,7 +107,7 @@ export async function handleContact(request: Request, env: ContactEnv): Promise<
   if (problem) return reply(false, 400, problem);
 
   if (!(await passesTurnstile(fields.token, ip, env.TURNSTILE_SECRET_KEY))) {
-    return reply(false, 403, 'Please complete the security check above the button and try again.');
+    return reply(false, 403, 'The spam check didn’t pass. Please wait a moment and try again, or email me directly.');
   }
 
   const { name, email, company, message } = fields;

@@ -42,7 +42,8 @@ const links = [
           <input name="website" type="text" tabindex="-1" autocomplete="off" />
         </label>
         <input type="hidden" name="t" value="" />
-        <div class="cf-turnstile" data-sitekey={site.turnstileSiteKey} data-theme="auto" data-size="flexible"></div>
+        <!-- Invisible Turnstile: runs in the background, nothing shows on the page -->
+        <div class="cf-turnstile" data-sitekey={site.turnstileSiteKey}></div>
         <noscript><p class="muted">The form needs JavaScript for its spam check. Please email me instead.</p></noscript>
         <div class="submit">
           <button class="btn btn--primary" type="submit">Send message</button>
@@ -86,6 +87,9 @@ const links = [
     status.dataset.state = '';
     status.textContent = 'Sending…';
     try {
+      // The invisible check runs in the background; give it a few seconds if it hasn't finished yet.
+      const token = form.elements.namedItem('cf-turnstile-response') as HTMLInputElement | null;
+      for (let i = 0; i < 20 && !token?.value; i++) await new Promise((r) => setTimeout(r, 250));
       const res = await fetch(form.action, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -147,7 +151,6 @@ const links = [
   }
   textarea { resize: vertical; min-height: 9rem; }
   input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
-  .cf-turnstile { min-height: 65px; }
   .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
   .submit { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
   .submit button[disabled] { opacity: 0.6; }
