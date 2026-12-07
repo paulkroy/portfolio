@@ -32,6 +32,11 @@ import StatusBoard from '../components/StatusBoard.svelte';
           the time to the first response headers, and the body is never downloaded.
         </li>
         <li>
+          <strong>Throttling.</strong> Some hosts rate-limit automated traffic from cloud IPs. A 429 or 503 is retried
+          after the wait the host asks for, up to three attempts. If the host still answers 429, the check is marked
+          rate-limited and left out of uptime, since it proves neither up nor down.
+        </li>
+        <li>
           <strong>Storage.</strong> Results go into D1 (Cloudflare's SQLite) in a single batch, and rows older than 30
           days are pruned in the same batch.
         </li>
