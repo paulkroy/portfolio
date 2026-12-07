@@ -42,7 +42,8 @@ const links = [
           <input name="website" type="text" tabindex="-1" autocomplete="off" />
         </label>
         <input type="hidden" name="t" value="" />
-        <div class="cf-turnstile" data-sitekey={site.turnstileSiteKey} data-theme="auto" data-size="flexible"></div>
+        <!-- Managed Turnstile, interaction-only: invisible for almost everyone, a checkbox only when Cloudflare is unsure -->
+        <div class="cf-turnstile" data-sitekey={site.turnstileSiteKey} data-appearance="interaction-only" data-theme="auto" data-size="flexible"></div>
         <noscript><p class="muted">The form needs JavaScript for its spam check. Please email me instead.</p></noscript>
         <div class="submit">
           <button class="btn btn--primary" type="submit">Send message</button>
@@ -79,6 +80,14 @@ const links = [
     status.dataset.state = 'error';
   }
 
+  // Turnstile fills in its token in the background a moment after the page loads. If someone is
+  // quick, wait up to 10 seconds for it. If Cloudflare wants a click instead, ask for one.
+  async function turnstileToken(): Promise<void> {
+    const field = () => form.querySelector<HTMLInputElement>('input[name="cf-turnstile-response"]');
+    for (let i = 0; i < 40 && !field()?.value; i++) await new Promise((r) => setTimeout(r, 250));
+    if (!field()?.value) throw new Error('Please tick the security check above the button, then press Send again.');
+  }
+
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!form.reportValidity()) return;
@@ -86,6 +95,7 @@ const links = [
     status.dataset.state = '';
     status.textContent = 'Sending…';
     try {
+      await turnstileToken();
       const res = await fetch(form.action, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -147,7 +157,6 @@ const links = [
   }
   textarea { resize: vertical; min-height: 9rem; }
   input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
-  .cf-turnstile { min-height: 65px; }
   .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
   .submit { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
   .submit button[disabled] { opacity: 0.6; }
