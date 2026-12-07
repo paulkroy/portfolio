@@ -32,8 +32,19 @@ interface CheckRow {
   checked_at: number;
   status: number;
   ms: number | null;
+  /** 1 = up, 0 = down, -1 = rate-limited (see THROTTLED). */
   ok: number;
 }
+
+// Some hosts throttle automated traffic from shared cloud IPs. Shopify's storefront bot
+// protection, for one, intermittently answers Cloudflare Workers with 429 Too Many Requests
+// while serving people normally. So a 429 or 503 is retried after the wait the host asks for.
+// If every attempt is still 429, the check is recorded as rate-limited: the host answered but
+// wouldn't serve the monitor, which proves neither up nor down, so it's left out of uptime.
+const THROTTLED = -1;
+const RETRY_STATUSES = new Set([429, 503]);
+const MAX_ATTEMPTS = 3;
+const MAX_RETRY_WAIT_MS = 20_000;
 
 const TIMEOUT_MS = 10_000;
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -46,30 +57,42 @@ async function loadSites(env: Env): Promise<Site[]> {
   return res.json();
 }
 
-// Some hosts answer automated checks from shared cloud IPs with 429 Too Many Requests
-// (Shopify's storefront bot protection does this). The site is up and serving people, it is
-// just rate-limiting the monitor, so a 429 counts as up.
-function isUp(status: number): boolean {
-  return status < 400 || status === 429;
+/** How long to wait before retrying: the host's Retry-After if it sent one, else 5s then 10s. */
+function retryDelay(res: Response, attempt: number): number {
+  const header = res.headers.get('retry-after');
+  let wait = NaN;
+  if (header) wait = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  if (!Number.isFinite(wait) || wait <= 0) wait = 5_000 * attempt;
+  return Math.min(wait, MAX_RETRY_WAIT_MS);
 }
 
-/** Time a GET to the first response byte. The body is discarded unread. */
+/** Time a GET to the first response byte, retrying when the host throttles. The body is discarded unread. */
 async function checkSite(site: Site): Promise<Omit<CheckRow, 'site'>> {
-  const started = Date.now();
-  try {
-    const res = await fetch(site.url, {
-      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
-      redirect: 'follow',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      cf: { cacheTtl: 0, cacheEverything: false },
-    });
+  const checked_at = Date.now();
+  for (let attempt = 1; ; attempt++) {
+    const started = Date.now();
+    let res: Response;
+    try {
+      res = await fetch(site.url, {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'text/html' },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        cf: { cacheTtl: 0, cacheEverything: false },
+      });
+    } catch {
+      return { checked_at, status: 0, ms: null, ok: 0 };
+    }
     // In Workers, Date.now() only advances across I/O, which is exactly the
     // fetch we want to time.
     const ms = Date.now() - started;
     await res.body?.cancel();
-    return { checked_at: started, status: res.status, ms, ok: isUp(res.status) ? 1 : 0 };
-  } catch {
-    return { checked_at: started, status: 0, ms: null, ok: 0 };
+
+    if (res.status < 400) return { checked_at, status: res.status, ms, ok: 1 };
+    if (RETRY_STATUSES.has(res.status) && attempt < MAX_ATTEMPTS) {
+      await new Promise((resolve) => setTimeout(resolve, retryDelay(res, attempt)));
+      continue;
+    }
+    return { checked_at, status: res.status, ms, ok: res.status === 429 ? THROTTLED : 0 };
   }
 }
 
@@ -84,10 +107,11 @@ async function runChecks(env: Env): Promise<void> {
   ]);
 }
 
+/** Share of checks that were up. Rate-limited checks prove neither way, so they're left out. */
 function uptime(rows: CheckRow[], since: number): number | null {
-  const window = rows.filter((r) => r.checked_at >= since);
+  const window = rows.filter((r) => r.checked_at >= since && r.ok !== THROTTLED);
   if (!window.length) return null;
-  return window.filter((r) => r.ok).length / window.length;
+  return window.filter((r) => r.ok === 1).length / window.length;
 }
 
 function median(values: number[]): number | null {
@@ -123,17 +147,19 @@ async function buildStatus(env: Env) {
         slug: site.slug,
         name: site.name,
         url: site.url,
-        up: last ? last.ok === 1 : null,
+        // null when there's no check yet, or the last one was rate-limited (see `throttled`).
+        up: last && last.ok !== THROTTLED ? last.ok === 1 : null,
+        throttled: last?.ok === THROTTLED,
         status: last?.status ?? null,
         lastMs: last?.ms ?? null,
         lastChecked: last?.checked_at ?? null,
-        medianMs24h: median(day.flatMap((r) => (r.ms == null ? [] : [r.ms]))),
+        medianMs24h: median(day.flatMap((r) => (r.ms == null || r.ok === THROTTLED ? [] : [r.ms]))),
         uptime24h: uptime(rows, now - 24 * HOUR),
         uptime7d: uptime(rows, now - 7 * 24 * HOUR),
         uptime30d: uptime(rows, now - RETENTION_MS),
         checks: rows.length,
-        // Last 24h of response times for the sparkline (null = failed check).
-        recent: day.map((r) => (r.ok ? r.ms : null)),
+        // Last 24h of response times for the sparkline (null = failed check, -1 = rate-limited).
+        recent: day.map((r) => (r.ok === 1 ? r.ms : r.ok === THROTTLED ? -1 : null)),
       };
     }),
   };
