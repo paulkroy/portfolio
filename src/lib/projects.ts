@@ -18,3 +18,11 @@ export function getShot(slug: string, kind: 'desktop' | 'mobile'): ImageMetadata
 export function hostname(url: string): string {
   return new URL(url).hostname.replace(/^www\./, '');
 }
+
+// Projects without a real suburb (online-only businesses, or a city-wide service) stay off the map.
+const OFF_MAP = new Set(['Online store', 'Online', 'Melbourne']);
+
+/** True when the project has a suburb worth pinning on the map. */
+export function onMap(location: string): boolean {
+  return !OFF_MAP.has(location);
+}

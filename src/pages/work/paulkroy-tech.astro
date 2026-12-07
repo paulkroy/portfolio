@@ -1,0 +1,108 @@
+---
+import Base from '../../layouts/Base.astro';
+import { site } from '../../data/site';
+
+const stack = ['Astro', 'React', 'Svelte', 'TypeScript', 'Cloudflare Workers', 'D1', 'Workers AI', 'MapLibre', 'GSAP', 'Playwright'];
+---
+
+<Base
+  title="paulkroy.tech case study"
+  description="How Paul Roy built this portfolio: a static Astro site with React and Svelte islands, a Cloudflare Worker that monitors client sites every 5 minutes, and a rate-limited Workers AI chat assistant."
+>
+  <article class="container case">
+    <a class="back mono" href="/work">← All work</a>
+
+    <header class="head" data-xray="case-study">
+      <p class="eyebrow">Personal project · Oct 2026 – present</p>
+      <h1>paulkroy.tech</h1>
+      <p class="lede">
+        The site you're on. A portfolio that doesn't just list client sites but keeps checking that they're still up.
+      </p>
+      <div class="actions">
+        <a class="btn btn--primary" href={site.source}>View the source <span aria-hidden="true">↗</span></a>
+        <a class="btn" href="/status">See the live status board</a>
+      </div>
+    </header>
+
+    <dl class="meta">
+      <div><dt>Type</dt><dd>Personal project</dd></div>
+      <div><dt>My role</dt><dd>Design, development, hosting</dd></div>
+      <div><dt>Stack</dt><dd><ul class="chips">{stack.map((s) => <li>{s}</li>)}</ul></dd></div>
+    </dl>
+
+    <div class="prose">
+      <h2>The problem</h2>
+      <p>
+        A list of screenshots doesn't show whether a developer's sites still work a year later. I wanted the portfolio
+        itself to prove the client sites are live, and to be a work sample in its own right: fast, accessible and
+        honest about how it's built.
+      </p>
+
+      <h2>How it's built</h2>
+      <p>
+        <strong>Static first, JavaScript where it earns it.</strong> Astro renders every page to static HTML. The map is
+        a React island using MapLibre, layered over a zero-JS SVG map that works before (or without) hydration. The
+        status board is a Svelte island. Each loads only when it scrolls into view.
+      </p>
+      <p>
+        <strong>Uptime monitoring on the edge.</strong> A Cloudflare Worker cron runs every 5 minutes, requests every
+        client site in parallel with a 10-second timeout, and writes the status and response time to a D1 (SQLite)
+        database in one batch, pruning rows older than 30 days. A small JSON API aggregates uptime and median response
+        times and is cached at the edge for 60 seconds.
+      </p>
+      <p>
+        <strong>One source of truth.</strong> Each client project is a markdown file in an Astro content collection. The
+        same files generate the case-study pages, the map pins and the list of sites the Worker monitors, so adding a
+        project adds it everywhere.
+      </p>
+      <p>
+        <strong>A chat assistant with a budget.</strong> The chat widget calls an open-weight model on Workers AI. It only
+        sends the last few messages and caps reply length, and two rate limiters (10 requests a minute per IP and 60 a
+        minute site-wide) stop it being abused.
+      </p>
+      <p>
+        <strong>X-ray mode.</strong> Press <kbd>X</kbd> to annotate the page with how each part is built, including the
+        code behind it.
+      </p>
+
+      <h2>Decisions and trade-offs</h2>
+      <p>
+        I chose Astro islands over a full single-page app because almost all of the site is static content; shipping a
+        framework runtime for every page would cost load time for no gain. Using two frameworks is deliberate practice,
+        not a recommendation: React for the map, where the MapLibre ecosystem is strongest, and Svelte for a small,
+        self-updating widget. D1 was enough for time-series checks at this scale, and keeps everything on one platform.
+      </p>
+
+      <h2>Quality</h2>
+      <p>
+        Light and dark themes set before first paint, keyboard and focus management in the menu and chat, a skip link,
+        support for <code>prefers-reduced-motion</code>, and a build check that runs before every deploy. Project
+        screenshots are captured with a Playwright script.
+      </p>
+    </div>
+  </article>
+</Base>
+
+<style>
+  .case { padding-block: 2rem var(--section); }
+  .back { display: inline-block; margin-bottom: 2.5rem; font-size: var(--step--1); color: var(--muted); text-decoration: none; }
+  .back:hover { color: var(--text); }
+  .head { display: grid; gap: 1.25rem; justify-items: start; max-width: 50rem; }
+  h1 { font-size: var(--step-4); }
+  .lede { font-size: var(--step-1); line-height: 1.5; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+  .meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+    gap: 1.5rem;
+    margin-block: 3rem;
+    padding-block: 1.5rem;
+    border-block: 1px solid var(--line);
+  }
+  .meta dt { margin-bottom: 0.4rem; font-family: var(--font-mono); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .prose { max-width: 65ch; }
+  .prose p { margin-bottom: 1.25rem; color: var(--muted); font-size: var(--step-1); line-height: 1.6; }
+  .prose h2 { margin: 2.5rem 0 1rem; font-size: var(--step-2); }
+  .prose strong { color: var(--text); font-weight: 600; }
+  code, kbd { font-family: var(--font-mono); font-size: 0.9em; padding: 0.1em 0.35em; border-radius: 4px; background: var(--surface-2); color: var(--text); }
+</style>
