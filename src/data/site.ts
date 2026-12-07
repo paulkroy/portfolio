@@ -8,6 +8,8 @@ export const site = {
   linkedin: 'https://www.linkedin.com/in/paul-r-13b115239',
   source: 'https://github.com/paulkroy/portfolio',
   resume: '/Paul_Roy_Resume.pdf',
+  // Cloudflare Turnstile site key (public). The secret lives in the Worker as TURNSTILE_SECRET_KEY.
+  turnstileSiteKey: '0x4AAAAAAGkPJU6WQhmhhtLa',
   education: 'Bachelor of IT, RMIT University',
   workRights: 'Full work rights to Apr 2027 (subclass 485)',
   description:
