@@ -2,14 +2,30 @@
 import Base from '../../layouts/Base.astro';
 import ProjectCard from '../../components/ProjectCard.astro';
 import LayoutToggle from '../../components/LayoutToggle.astro';
-import { getProjects, hostname } from '../../lib/projects';
+import { getProjects, facets } from '../../lib/projects';
 
 const projects = await getProjects();
 // Every project gets a card, featured ones first
 const ordered = [...projects.filter((p) => p.data.featured), ...projects.filter((p) => !p.data.featured)];
+const withFacets = ordered.map((p) => ({ project: p, f: facets(p) }));
+
+// Build each filter group with a count per option, most common first.
+function group(values: string[]) {
+  const counts = new Map<string, number>();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([value, count]) => ({ value, count }));
+}
+const groups = [
+  { key: 'platform', title: 'Platform', options: group(withFacets.map(({ f }) => f.platform)) },
+  { key: 'type', title: 'Type of site', options: group(withFacets.map(({ f }) => f.type)) },
+  { key: 'tech', title: 'Technologies', options: group(withFacets.flatMap(({ f }) => f.tech)) },
+  { key: 'industry', title: 'Industry', options: group(withFacets.map(({ f }) => f.industry)) },
+];
+const agenticCount = withFacets.filter(({ f }) => f.agentic).length;
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 ---
 
-<Base title="Work" description="Live client websites Paul Roy has designed and built for Melbourne businesses.">
+<Base title="Work" description="Live client websites Paul Roy has designed and built, filterable by platform, technology and industry.">
   <section class="container section">
     <div class="section-head">
       <div>
@@ -23,14 +39,127 @@ const ordered = [...projects.filter((p) => p.data.featured), ...projects.filter(
       <strong>paulkroy.tech</strong>
       <span class="muted">Astro, React and Svelte islands on Cloudflare Workers, D1 and Workers AI. Read how this site is built →</span>
     </a>
-    <div class="grid-tools">
-      <LayoutToggle target="work-grid" />
-    </div>
-    <div class="project-grid" id="work-grid">
-      {ordered.map((project, i) => <ProjectCard project={project} xray={i === 0 ? 'screenshots' : undefined} />)}
+
+    <div class="layout">
+      <!-- Filters need JavaScript, so they stay hidden (and every project shows) until the script runs -->
+      <aside class="filters" id="filters" hidden aria-label="Filter projects" data-xray="work-filters">
+        <details class="filters-panel" open>
+          <summary>
+            <span>Filters</span>
+            <span class="active-count mono" data-active-count></span>
+          </summary>
+          <form class="filters-form" data-filter-form>
+            <label class="toggle">
+              <input type="checkbox" name="agentic" value="yes" />
+              <span>Built with AI agents</span>
+              <span class="count mono">{agenticCount}</span>
+            </label>
+            {groups.map((g) => (
+              <fieldset>
+                <legend>{g.title}</legend>
+                {g.options.map((o) => (
+                  <label>
+                    <input type="checkbox" name={g.key} value={slug(o.value)} />
+                    <span>{o.value}</span>
+                    <span class="count mono">{o.count}</span>
+                  </label>
+                ))}
+              </fieldset>
+            ))}
+            <button type="reset" class="clear">Clear all filters</button>
+          </form>
+        </details>
+      </aside>
+
+      <div class="results">
+        <div class="grid-tools">
+          <p class="result-count mono" role="status" aria-live="polite" data-result-count>{ordered.length} projects</p>
+          <LayoutToggle target="work-grid" />
+        </div>
+        <div class="project-grid" id="work-grid">
+          {withFacets.map(({ project, f }, i) => (
+            <ProjectCard
+              project={project}
+              xray={i === 0 ? 'screenshots' : undefined}
+              data={{
+                'data-platform': slug(f.platform),
+                'data-type': slug(f.type),
+                'data-tech': f.tech.map(slug).join(' '),
+                'data-industry': slug(f.industry),
+                'data-agentic': f.agentic ? 'yes' : 'no',
+              }}
+            />
+          ))}
+        </div>
+        <p class="empty muted" hidden data-empty>
+          No projects match those filters. <button type="button" class="link" data-clear>Clear filters</button>
+        </p>
+      </div>
     </div>
   </section>
 </Base>
+
+<script>
+  const aside = document.querySelector<HTMLElement>('#filters')!;
+  const form = aside.querySelector<HTMLFormElement>('[data-filter-form]')!;
+  const panel = aside.querySelector<HTMLDetailsElement>('details')!;
+  const cards = [...document.querySelectorAll<HTMLElement>('#work-grid > .card')];
+  const countEl = document.querySelector<HTMLElement>('[data-result-count]')!;
+  const activeEl = aside.querySelector<HTMLElement>('[data-active-count]')!;
+  const empty = document.querySelector<HTMLElement>('[data-empty]')!;
+  const KEYS = ['agentic', 'platform', 'type', 'tech', 'industry'] as const;
+
+  aside.hidden = false;
+  // Start collapsed on small screens, where the panel sits above the grid
+  if (matchMedia('(max-width: 999px)').matches) panel.open = false;
+
+  function selected() {
+    const data = new FormData(form);
+    return Object.fromEntries(KEYS.map((k) => [k, data.getAll(k).map(String)])) as Record<(typeof KEYS)[number], string[]>;
+  }
+
+  // Within a group any ticked option matches (OR); across groups every group must match (AND).
+  function matches(card: HTMLElement, sel: ReturnType<typeof selected>) {
+    return KEYS.every((key) => {
+      const wanted = sel[key];
+      if (!wanted.length) return true;
+      const have = (card.dataset[key] ?? '').split(' ');
+      return wanted.some((w) => have.includes(w));
+    });
+  }
+
+  function apply(updateUrl = true) {
+    const sel = selected();
+    let shown = 0;
+    for (const card of cards) {
+      const ok = matches(card, sel);
+      card.hidden = !ok;
+      if (ok) shown++;
+    }
+    const active = KEYS.reduce((n, k) => n + sel[k].length, 0);
+    countEl.textContent = `${shown} ${shown === 1 ? 'project' : 'projects'}`;
+    activeEl.textContent = active ? `(${active})` : '';
+    empty.hidden = shown > 0;
+
+    if (updateUrl) {
+      const params = new URLSearchParams();
+      for (const k of KEYS) for (const v of sel[k]) params.append(k, v);
+      const qs = params.toString();
+      history.replaceState(null, '', qs ? `?${qs}` : location.pathname);
+    }
+  }
+
+  // Restore filters from the URL, so a filtered view can be shared
+  const params = new URLSearchParams(location.search);
+  for (const input of form.querySelectorAll<HTMLInputElement>('input[type=checkbox]')) {
+    input.checked = params.getAll(input.name).includes(input.value);
+  }
+  apply(false);
+
+  form.addEventListener('change', () => apply());
+  form.addEventListener('reset', () => setTimeout(() => apply()));
+  document.querySelector('[data-clear]')!.addEventListener('click', () => form.reset());
+</script>
 
 <style>
   h1 { font-size: var(--step-3); margin-top: 0.5rem; }
@@ -46,5 +175,72 @@ const ordered = [...projects.filter((p) => p.data.featured), ...projects.filter(
   }
   .own strong { font-size: var(--step-2); }
   .own:hover { border-color: var(--accent); }
-  .grid-tools { display: flex; justify-content: flex-end; margin-bottom: 1.5rem; }
+
+  .layout { display: grid; gap: 2rem; }
+  @media (min-width: 1000px) {
+    .layout { grid-template-columns: 240px minmax(0, 1fr); gap: clamp(2rem, 1rem + 2vw, 3.5rem); align-items: start; }
+    .filters { position: sticky; top: 6rem; max-height: calc(100vh - 7rem); overflow-y: auto; }
+    .filters summary { pointer-events: none; }
+    .filters summary::after { display: none; }
+  }
+
+  .filters-panel { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+  .filters summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.9rem 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+  }
+  .filters summary::-webkit-details-marker { display: none; }
+  .filters summary::after { content: '+'; margin-left: auto; color: var(--muted); }
+  .filters details[open] summary::after { content: '–'; }
+  .active-count { font-size: 0.8rem; color: var(--accent); font-weight: 500; }
+
+  .filters-form { display: grid; gap: 1.25rem; padding: 0 1rem 1rem; }
+  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
+  legend {
+    margin-bottom: 0.4rem;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  label {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.2rem 0;
+    font-size: 0.92rem;
+    cursor: pointer;
+  }
+  label:hover span:not(.count) { color: var(--accent); }
+  input[type='checkbox'] { width: 1rem; height: 1rem; accent-color: var(--accent); }
+  .count { font-size: 0.75rem; color: var(--muted); }
+  .toggle {
+    padding: 0.6rem 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    border-radius: var(--radius);
+  }
+  .clear, .link {
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.85rem;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .clear:hover, .link:hover { color: var(--text); }
+
+  .grid-tools { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
+  .result-count { font-size: 0.85rem; color: var(--muted); }
+  .empty { padding: 3rem 0; }
+  :global(#work-grid > .card[hidden]) { display: none; }
 </style>

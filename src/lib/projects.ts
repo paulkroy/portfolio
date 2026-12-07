@@ -26,3 +26,27 @@ const OFF_MAP = new Set(['Online store', 'Online', 'Melbourne']);
 export function onMap(location: string): boolean {
   return !OFF_MAP.has(location);
 }
+
+/** Filter facets for the /work page, derived from each project's frontmatter. */
+export interface Facets {
+  platform: string;
+  type: string;
+  tech: string[];
+  industry: string;
+  agentic: boolean;
+}
+
+const AGENTIC = 'AI agents';
+
+export function facets(project: Project): Facets {
+  const { stack, services, industry } = project.data;
+  const platform = stack.includes('Shopify') ? 'Shopify' : stack.includes('WordPress') ? 'WordPress' : 'Custom code';
+  const store = services.includes('E-commerce') || stack.includes('WooCommerce') || stack.includes('Shopify');
+  return {
+    platform,
+    type: store ? 'Online store' : 'Business website',
+    tech: stack.filter((s) => s !== AGENTIC && s !== platform),
+    industry,
+    agentic: stack.includes(AGENTIC),
+  };
+}
