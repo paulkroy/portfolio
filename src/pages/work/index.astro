@@ -44,7 +44,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
       <!-- Filters need JavaScript, so they stay hidden (and every project shows) until the script runs -->
       <aside class="filters" id="filters" hidden aria-label="Filter projects" data-xray="work-filters">
         <details class="filters-panel" open>
-          <summary>
+          <summary class="panel-head">
             <span>Filters</span>
             <span class="active-count mono" data-active-count></span>
           </summary>
@@ -55,16 +55,22 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
               <span class="count mono">{agenticCount}</span>
             </label>
             {groups.map((g) => (
-              <fieldset>
-                <legend>{g.title}</legend>
-                {g.options.map((o) => (
-                  <label>
-                    <input type="checkbox" name={g.key} value={slug(o.value)} />
-                    <span>{o.value}</span>
-                    <span class="count mono">{o.count}</span>
-                  </label>
-                ))}
-              </fieldset>
+              <details class="group" data-group={g.key}>
+                <summary class="group-head">
+                  <span>{g.title}</span>
+                  <span class="group-count mono" data-group-count></span>
+                </summary>
+                <fieldset class="options">
+                  <legend class="sr-only">{g.title}</legend>
+                  {g.options.map((o) => (
+                    <label>
+                      <input type="checkbox" name={g.key} value={slug(o.value)} />
+                      <span>{o.value}</span>
+                      <span class="count mono">{o.count}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              </details>
             ))}
             <button type="reset" class="clear">Clear all filters</button>
           </form>
@@ -102,7 +108,8 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 <script>
   const aside = document.querySelector<HTMLElement>('#filters')!;
   const form = aside.querySelector<HTMLFormElement>('[data-filter-form]')!;
-  const panel = aside.querySelector<HTMLDetailsElement>('details')!;
+  const panel = aside.querySelector<HTMLDetailsElement>('.filters-panel')!;
+  const groupEls = [...aside.querySelectorAll<HTMLDetailsElement>('details.group')];
   const cards = [...document.querySelectorAll<HTMLElement>('#work-grid > .card')];
   const countEl = document.querySelector<HTMLElement>('[data-result-count]')!;
   const activeEl = aside.querySelector<HTMLElement>('[data-active-count]')!;
@@ -140,6 +147,11 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
     countEl.textContent = `${shown} ${shown === 1 ? 'project' : 'projects'}`;
     activeEl.textContent = active ? `(${active})` : '';
     empty.hidden = shown > 0;
+    // Show how many options are ticked on each collapsed group heading
+    for (const g of groupEls) {
+      const n = sel[g.dataset.group as (typeof KEYS)[number]]?.length ?? 0;
+      g.querySelector<HTMLElement>('[data-group-count]')!.textContent = n ? `(${n})` : '';
+    }
 
     if (updateUrl) {
       const params = new URLSearchParams();
@@ -155,6 +167,8 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
     input.checked = params.getAll(input.name).includes(input.value);
   }
   apply(false);
+  // Groups start collapsed; open any that already has a ticked option from the URL
+  for (const g of groupEls) if (g.querySelector('input:checked')) g.open = true;
 
   form.addEventListener('change', () => apply());
   form.addEventListener('reset', () => setTimeout(() => apply()));
@@ -180,12 +194,12 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
   @media (min-width: 1000px) {
     .layout { grid-template-columns: 240px minmax(0, 1fr); gap: clamp(2rem, 1rem + 2vw, 3.5rem); align-items: start; }
     .filters { position: sticky; top: 6rem; max-height: calc(100vh - 7rem); overflow-y: auto; }
-    .filters summary { pointer-events: none; }
-    .filters summary::after { display: none; }
+    .panel-head { pointer-events: none; }
+    .panel-head::after { display: none; }
   }
 
   .filters-panel { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-  .filters summary {
+  .panel-head {
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -195,19 +209,49 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
     list-style: none;
   }
   .filters summary::-webkit-details-marker { display: none; }
-  .filters summary::after { content: '+'; margin-left: auto; color: var(--muted); }
-  .filters details[open] summary::after { content: '–'; }
+  .panel-head::after { content: '+'; margin-left: auto; color: var(--muted); }
+  .filters-panel[open] > .panel-head::after { content: '–'; }
   .active-count { font-size: 0.8rem; color: var(--accent); font-weight: 500; }
 
-  .filters-form { display: grid; gap: 1.25rem; padding: 0 1rem 1rem; }
-  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 0.35rem; }
-  legend {
-    margin-bottom: 0.4rem;
+  .filters-form { display: grid; padding: 0 1rem 1rem; }
+  .filters-form > .toggle { margin-bottom: 0.75rem; }
+  .group:last-of-type { border-bottom: 1px solid var(--line); margin-bottom: 0.75rem; }
+  .group { border-top: 1px solid var(--line); }
+  .group-head {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.7rem 0;
+    cursor: pointer;
+    list-style: none;
     font-family: var(--font-mono);
     font-size: 0.72rem;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--muted);
+  }
+  .group-head:hover { color: var(--text); }
+  .group-head::after { content: '+'; margin-left: auto; font-size: 0.9rem; }
+  .group[open] > .group-head::after { content: '–'; }
+  .group-count { color: var(--accent); letter-spacing: 0; }
+  /* Long groups scroll inside a fixed height instead of pushing the rest down */
+  .options {
+    border: 0;
+    margin: 0;
+    padding: 0 0.25rem 0.75rem 0;
+    display: grid;
+    gap: 0.35rem;
+    max-height: 13rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
   label {
     display: grid;
