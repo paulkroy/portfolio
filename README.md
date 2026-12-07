@@ -1,6 +1,6 @@
 # paulkroy.tech
 
-My portfolio: client websites I've designed and built for Melbourne businesses, shown on a live map, with a public status board that monitors them every 5 minutes.
+My portfolio: client websites I've designed and built for Melbourne businesses, shown on a live map, with a public status board that monitors them every 10 minutes.
 
 **Live:** https://paulkroy.tech. Press <kbd>X</kbd> (or open [/?xray](https://paulkroy.tech/?xray)) to switch on X-ray mode, which explains how each part of the page is built.
 

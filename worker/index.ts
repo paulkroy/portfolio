@@ -2,7 +2,7 @@
 //
 // - Static pages are served from the asset binding without touching this code
 //   (see `run_worker_first` in wrangler.jsonc).
-// - A cron trigger checks every client site every 5 minutes and stores the
+// - A cron trigger checks every client site every 10 minutes and stores the
 //   result in D1.
 // - GET /api/status returns uptime and response-time stats for the status board.
 // - POST /api/chat answers visitor questions with an open model (see chat.ts).
@@ -172,7 +172,7 @@ export default {
     if (url.pathname === '/api/status') {
       if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
 
-      // Checks only run every 5 minutes, so a 60s edge cache costs nothing in freshness.
+      // Checks only run every 10 minutes, so a 60s edge cache costs nothing in freshness.
       const cache = caches.default;
       const cacheKey = new Request(url.origin + url.pathname);
       const cached = await cache.match(cacheKey);
