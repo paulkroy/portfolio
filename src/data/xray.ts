@@ -102,8 +102,7 @@ await env.DB.batch([
     title: 'A contact form with no third party',
     body: [
       'The form posts to /api/contact on the same Cloudflare Worker that serves this site. The Worker validates the fields and emails the message with Cloudflare Email Service, with Reply-To set to the sender so a reply goes straight to them.',
-      'No captcha: a per-visitor rate limit, a hidden honeypot field and a minimum fill time keep bots out. The email binding is locked to a single recipient, so it can never be used to email anyone else.',
-      'It works without JavaScript too: a plain form post gets a redirect to a thank-you page.',
+      'Bots are kept out by Cloudflare Turnstile, verified on the server with siteverify before anything is sent, plus a per-visitor rate limit, a hidden honeypot field and a minimum fill time. The email binding is locked to a single recipient, so it can never be used to email anyone else.',
     ],
     file: 'worker/contact.ts',
     lang: 'ts',
