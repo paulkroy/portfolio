@@ -1,0 +1,17 @@
+---
+import Base from '../layouts/Base.astro';
+---
+
+<Base title="Message sent" description="Your message to Paul Roy has been sent.">
+  <section class="container section sent">
+    <p class="eyebrow">Contact</p>
+    <h1>Thanks, your message is on its way.</h1>
+    <p class="muted">I'll reply by email, usually within a day.</p>
+    <a class="btn" href="/work">Back to the work</a>
+  </section>
+</Base>
+
+<style>
+  .sent { display: grid; gap: 1rem; justify-items: start; }
+  h1 { font-size: var(--step-3); }
+</style>

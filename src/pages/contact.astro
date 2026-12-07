@@ -1,19 +1,110 @@
 ---
 import Base from '../layouts/Base.astro';
 import { site } from '../data/site';
+
+const links = [
+  { label: 'Résumé', value: 'Download PDF', href: site.resume },
+  { label: 'GitHub', value: 'github.com/paulkroy', href: site.github },
+  { label: 'LinkedIn', value: 'linkedin.com/in/paul-r-13b115239', href: site.linkedin },
+];
 ---
 
-<Base title="Contact" description="Get in touch with Paul Roy about a web development role or a website project in Melbourne.">
+<Base title="Contact" description="Get in touch with Paul Roy about a frontend or full-stack developer role, or a website project in Melbourne.">
   <section class="container section contact">
     <p class="eyebrow">Contact</p>
     <h1>Have a role or a project in mind?</h1>
-    <a class="email" href={`mailto:${site.email}`}>{site.email}</a>
+    <p class="muted lede">
+      I'm looking for frontend and full-stack developer roles in Melbourne. {site.workRights}.
+    </p>
+    <div class="grid">
+      <form id="form" class="form" method="post" action="/api/contact" novalidate data-xray="contact-form">
+        <div class="row">
+          <label>
+            <span>Name</span>
+            <input name="name" type="text" autocomplete="name" required maxlength="100" />
+          </label>
+          <label>
+            <span>Email</span>
+            <input name="email" type="email" autocomplete="email" required maxlength="200" />
+          </label>
+        </div>
+        <label>
+          <span>Company <em class="muted">(optional)</em></span>
+          <input name="company" type="text" autocomplete="organization" maxlength="120" />
+        </label>
+        <label>
+          <span>Message</span>
+          <textarea name="message" rows="6" required minlength="10" maxlength="5000" placeholder="Tell me about the role or the project."></textarea>
+        </label>
+        <!-- Honeypot: hidden from people, bots fill it in -->
+        <label class="hp" aria-hidden="true">
+          <span>Website</span>
+          <input name="website" type="text" tabindex="-1" autocomplete="off" />
+        </label>
+        <input type="hidden" name="t" value="" />
+        <div class="submit">
+          <button class="btn btn--primary" type="submit">Send message</button>
+          <p class="status" role="status" aria-live="polite"></p>
+        </div>
+      </form>
+
+      <div class="aside">
+        <p class="muted">Prefer email?</p>
+        <a class="email" href={`mailto:${site.email}`}>{site.email}</a>
+        <dl class="links mono">
+      {links.map((l) => (
+        <div>
+          <dt>{l.label}</dt>
+          <dd><a href={l.href}>{l.value}</a></dd>
+        </div>
+      ))}
+        </dl>
+      </div>
+    </div>
   </section>
 </Base>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('#form')!;
+  const status = form.querySelector<HTMLParagraphElement>('.status')!;
+  const button = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  (form.elements.namedItem('t') as HTMLInputElement).value = String(Date.now());
+
+  if (new URLSearchParams(location.search).has('error')) {
+    status.textContent = 'Sorry, that didn’t send. Check the fields and try again, or email me directly.';
+    status.dataset.state = 'error';
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    button.disabled = true;
+    status.dataset.state = '';
+    status.textContent = 'Sending…';
+    try {
+      const res = await fetch(form.action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(Object.fromEntries(new FormData(form))),
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Sorry, that didn’t send. Please email me directly.');
+      form.reset();
+      status.dataset.state = 'ok';
+      status.textContent = 'Thanks, your message is on its way. I’ll reply by email, usually within a day.';
+    } catch (err) {
+      status.dataset.state = 'error';
+      status.textContent = err instanceof Error ? err.message : 'Sorry, that didn’t send. Please email me directly.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
 
 <style>
   .contact { display: grid; gap: 1rem; justify-items: start; }
   h1 { font-size: var(--step-3); }
+  .lede { max-width: 55ch; }
   .email {
     font-size: clamp(1.4rem, 0.8rem + 3.2vw, 3.6rem);
     font-weight: 600;
@@ -22,4 +113,62 @@ import { site } from '../data/site';
     text-decoration-thickness: 2px;
     overflow-wrap: anywhere;
   }
+  .grid {
+    display: grid;
+    gap: 3rem;
+    width: 100%;
+    margin-top: 1.5rem;
+  }
+  @media (min-width: 1000px) {
+    .grid { grid-template-columns: 1.2fr 1fr; gap: 5rem; }
+  }
+  .form { display: grid; gap: 1.25rem; max-width: 640px; }
+  .form .row { display: grid; gap: 1.25rem; }
+  @media (min-width: 600px) {
+    .form .row { grid-template-columns: 1fr 1fr; }
+  }
+  label { display: grid; gap: 0.45rem; font-size: var(--step--1); }
+  label em { font-style: normal; }
+  input, textarea {
+    width: 100%;
+    padding: 0.8rem 0.9rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 1rem;
+  }
+  textarea { resize: vertical; min-height: 9rem; }
+  input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  .submit { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+  .submit button[disabled] { opacity: 0.6; }
+  .status { font-size: var(--step--1); color: var(--muted); }
+  .status[data-state='ok'] { color: var(--tertiary); }
+  .status[data-state='error'] { color: var(--accent); }
+  .aside { display: grid; gap: 0.75rem; align-content: start; }
+  .aside .email { font-size: clamp(1.2rem, 0.9rem + 1.2vw, 1.9rem); }
+  .links {
+    width: min(100%, 520px);
+    margin-top: 1rem;
+    border-top: 1px solid var(--line);
+    font-size: 0.875rem;
+  }
+  .links div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 0.75rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .links dt {
+    font-size: 0.75rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .links dd { text-align: right; overflow-wrap: anywhere; }
+  .links a:hover { color: var(--accent); }
 </style>

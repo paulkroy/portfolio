@@ -59,7 +59,7 @@ h1 { font-size: var(--step-4); text-wrap: balance; }`,
     lang: 'ts',
     code: `const projects = await getProjects();
 const suburbs = new Set(
-  projects.map((p) => p.data.location).filter((l) => l !== 'Online store'),
+  projects.map((p) => p.data.location).filter(onMap),
 );
 const industries = new Set(projects.map((p) => p.data.industry));`,
   },
@@ -97,6 +97,24 @@ await env.DB.batch([
   ...results.map((r) => insert.bind(r.site, r.checked_at, r.status, r.ms, r.ok)),
   env.DB.prepare('DELETE FROM checks WHERE checked_at < ?').bind(Date.now() - RETENTION_MS),
 ]);`,
+  },
+  'contact-form': {
+    title: 'A contact form with no third party',
+    body: [
+      'The form posts to /api/contact on the same Cloudflare Worker that serves this site. The Worker validates the fields and emails the message with Cloudflare Email Service, with Reply-To set to the sender so a reply goes straight to them.',
+      'No captcha: a per-visitor rate limit, a hidden honeypot field and a minimum fill time keep bots out. The email binding is locked to a single recipient, so it can never be used to email anyone else.',
+      'It works without JavaScript too: a plain form post gets a redirect to a thank-you page.',
+    ],
+    file: 'worker/contact.ts',
+    lang: 'ts',
+    code: `await env.EMAIL.send({
+  from: { email: 'contact@paulkroy.tech', name: 'paulkroy.tech contact form' },
+  to: TO,
+  replyTo: { email, name },
+  subject: \`New message from \${who} via paulkroy.tech\`,
+  text,
+  html,
+});`,
   },
   toolkit: {
     title: 'Evidence instead of skill bars',

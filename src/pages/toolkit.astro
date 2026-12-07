@@ -6,9 +6,9 @@ const projects = await getProjects();
 
 // Toolkit: every tool links to the live projects that prove it.
 const groups = [
-  { title: 'Client platforms', blurb: 'Sites that clients can edit, sell from and rank with.', tools: ['WordPress', 'Bricks', 'WooCommerce', 'Stripe', 'Rank Math'] },
+  { title: 'Client platforms', blurb: 'Sites that clients can edit, sell from and rank with.', tools: ['WordPress', 'Bricks', 'WooCommerce', 'Shopify', 'Stripe', 'Rank Math'] },
   { title: 'Motion & interaction', blurb: 'Animation that explains a service or makes a page feel alive.', tools: ['GSAP', 'Lottie', 'Lenis', 'three.js'] },
-  { title: 'Code & infrastructure', blurb: 'Hand-built sites, deployed to the edge. Including this one.', tools: ['Astro', 'TypeScript', 'Cloudflare'] },
+  { title: 'Code & infrastructure', blurb: 'Hand-built sites, deployed to the edge. Including this one.', tools: ['Astro', 'TypeScript', 'React', 'Svelte', 'Cloudflare', 'Cloudflare Workers', 'D1', 'Workers AI', 'Playwright'] },
 ];
 const usedBy = (tool: string) => projects.filter((p) => p.data.stack.includes(tool));
 ---

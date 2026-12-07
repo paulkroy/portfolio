@@ -4,13 +4,14 @@ import Base from '../layouts/Base.astro';
 import { site } from '../data/site';
 
 // Photos live in src/assets/about/ so Astro can resize them to WebP.
-// TODO: swap the placeholders for real imports, e.g. `import portrait from '../assets/about/portrait.jpg'`
-const portrait: ImageMetadata | undefined = undefined;
+import portrait from '../assets/about/portrait.jpg';
 
 const facts = [
   ['Based in', site.location],
   ['Currently', 'Web developer at Melbourne Web Studio'],
-  ['Focus', 'Local business sites, SEO'],
+  ['Focus', 'Frontend, full-stack, SEO'],
+  ['Studied', site.education],
+  ['Work rights', 'Full, to Apr 2027 (485)'],
 ];
 
 const hobbies: { src?: ImageMetadata; alt: string; caption: string }[] = [
@@ -51,7 +52,11 @@ const hobbies: { src?: ImageMetadata; alt: string; caption: string }[] = [
         </p>
         <p>
           I also build outside the page-builder world. JM Berry Farms is hand-built in Astro with three.js, and this
-          portfolio is too, running on Cloudflare Workers.
+          portfolio is too: React and Svelte islands on Cloudflare Workers, with a D1 database behind the <a href="/status">live status board</a> and a Workers AI chat assistant.
+        </p>
+        <p>
+          I finished a Bachelor of Information Technology at RMIT in 2025, and I'm now looking for a frontend or
+          full-stack developer role in Melbourne. <a href={site.resume}>Download my résumé</a> or <a href={`mailto:${site.email}`}>email me</a>.
         </p>
       </div>
     </div>
