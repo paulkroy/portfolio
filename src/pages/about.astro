@@ -14,11 +14,17 @@ const facts = [
   ['Work rights', 'Full, to Apr 2027 (485)'],
 ];
 
-const hobbies: { src?: ImageMetadata; alt: string; caption: string }[] = [
-  { alt: '', caption: 'Hobby one' },
-  { alt: '', caption: 'Hobby two' },
-  { alt: '', caption: 'Hobby three' },
-];
+// Hobby photos: drop an image into src/assets/about/hobbies/ and it appears in "Outside work".
+// The file name becomes the caption: "01-rock-climbing.jpg" shows as "Rock climbing" (a leading
+// number only sets the order). With no photos in the folder, the section is hidden.
+const hobbyFiles = import.meta.glob<{ default: ImageMetadata }>('../assets/about/hobbies/*.{jpg,jpeg,png,webp,avif}', { eager: true });
+const hobbies = Object.entries(hobbyFiles)
+  .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+  .map(([path, mod]) => {
+    const words = path.split('/').pop()!.replace(/\.[^.]+$/, '').replace(/^\d+[-_ ]*/, '').replace(/[-_]+/g, ' ').trim();
+    const caption = words.charAt(0).toUpperCase() + words.slice(1);
+    return { src: mod.default, alt: caption, caption };
+  });
 ---
 
 <Base title="About" description="Paul Roy is a web developer at Melbourne Web Studio in Preston, building fast local websites for Melbourne businesses.">
@@ -62,6 +68,7 @@ const hobbies: { src?: ImageMetadata; alt: string; caption: string }[] = [
     </div>
   </section>
 
+  {hobbies.length > 0 && (
   <section class="container section">
     <div class="section-head">
       <h2>Outside work</h2>
@@ -71,11 +78,7 @@ const hobbies: { src?: ImageMetadata; alt: string; caption: string }[] = [
         <li>
           <figure>
             <div class="photo">
-              {src ? (
-                <Image src={src} alt={alt} widths={[400, 600, 800]} quality={85} sizes="(max-width: 759px) 100vw, 440px" />
-              ) : (
-                <span class="placeholder mono" aria-hidden="true">Photo</span>
-              )}
+              <Image src={src} alt={alt} widths={[400, 600, 800]} quality={85} sizes="(max-width: 759px) 100vw, 440px" />
             </div>
             <figcaption class="mono">{caption}</figcaption>
           </figure>
@@ -83,6 +86,7 @@ const hobbies: { src?: ImageMetadata; alt: string; caption: string }[] = [
       ))}
     </ul>
   </section>
+  )}
 </Base>
 
 <style>
