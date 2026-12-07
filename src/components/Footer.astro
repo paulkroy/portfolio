@@ -5,8 +5,13 @@ const year = new Date().getFullYear();
 
 <footer class="site-footer">
   <div class="container row" data-xray="deploy">
-    <p>© {year} {site.name} · Built with Astro, deployed on Cloudflare Workers</p>
-    <a href={`mailto:${site.email}`}>{site.email}</a>
+    <p>© {year} {site.name} · Built with Astro, deployed on Cloudflare Workers · <a href={site.source}>Source</a></p>
+    <ul class="links">
+      <li><a href={`mailto:${site.email}`}>{site.email}</a></li>
+      <li><a href={site.github}>GitHub</a></li>
+      <li><a href={site.linkedin}>LinkedIn</a></li>
+      <li><a href={site.resume}>Résumé (PDF)</a></li>
+    </ul>
   </div>
 </footer>
 
@@ -22,6 +27,14 @@ const year = new Date().getFullYear();
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 0.5rem 2rem;
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    padding: 0;
+    margin: 0;
+    list-style: none;
   }
   a:hover { color: var(--text); }
 </style>
