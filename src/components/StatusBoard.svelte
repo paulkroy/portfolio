@@ -9,7 +9,10 @@
     slug: string;
     name: string;
     url: string;
+    /** null if not checked yet, or the last check was rate-limited (see `throttled`). */
     up: boolean | null;
+    /** The host answered 429 on every attempt: it's throttling the monitor, not proven down. */
+    throttled?: boolean;
     status: number | null;
     lastMs: number | null;
     lastChecked: number | null;
@@ -18,6 +21,7 @@
     uptime7d: number | null;
     uptime30d: number | null;
     checks: number;
+    /** Response times; null = failed check, -1 = rate-limited check. */
     recent: (number | null)[];
   }
 
@@ -57,6 +61,7 @@
 
   const checked = $derived(data?.sites.filter((s) => s.up !== null) ?? []);
   const upCount = $derived(checked.filter((s) => s.up).length);
+  const throttledCount = $derived(data?.sites.filter((s) => s.throttled).length ?? 0);
   const lastChecked = $derived(Math.max(0, ...checked.map((s) => s.lastChecked ?? 0)));
   const fleetMedian = $derived.by(() => {
     const values = checked.flatMap((s) => (s.medianMs24h == null ? [] : [s.medianMs24h])).sort((a, b) => a - b);
@@ -75,19 +80,20 @@
     return value === 1 ? '100%' : `${(value * 100).toFixed(2)}%`;
   }
 
-  /** SVG path for the response-time sparkline; gaps where checks failed. */
-  function sparkline(values: (number | null)[], width = 120, height = 28): { line: string; fails: number[] } {
-    if (values.length < 2) return { line: '', fails: [] };
-    const nums = values.filter((v): v is number => v != null);
+  /** SVG path for the response-time sparkline; gaps where checks failed or were rate-limited. */
+  function sparkline(values: (number | null)[], width = 120, height = 28): { line: string; fails: number[]; limited: number[] } {
+    if (values.length < 2) return { line: '', fails: [], limited: [] };
+    const nums = values.filter((v): v is number => v != null && v >= 0);
     const max = Math.max(...nums, 1);
     const step = width / (values.length - 1);
     let line = '';
     let pen = false;
     const fails: number[] = [];
+    const limited: number[] = [];
     values.forEach((v, i) => {
       const x = (i * step).toFixed(1);
-      if (v == null) {
-        fails.push(i * step);
+      if (v == null || v < 0) {
+        (v == null ? fails : limited).push(i * step);
         pen = false;
         return;
       }
@@ -95,7 +101,7 @@
       line += `${pen ? 'L' : 'M'}${x},${y}`;
       pen = true;
     });
-    return { line, fails };
+    return { line, fails, limited };
   }
 </script>
 
@@ -116,6 +122,9 @@
       </p>
       <dl class="figures mono">
         <div><dt>Up</dt><dd>{upCount}/{checked.length}</dd></div>
+        {#if throttledCount}
+          <div><dt>Rate-limited</dt><dd>{throttledCount}</dd></div>
+        {/if}
         <div><dt>Median response (24h)</dt><dd>{fleetMedian ?? '–'} ms</dd></div>
         <div><dt>Last check</dt><dd>{ago(lastChecked)}</dd></div>
       </dl>
@@ -147,14 +156,17 @@
                   class="dot"
                   class:up={site.up === true}
                   class:down={site.up === false}
-                  class:unknown={site.up === null}
+                  class:limited={site.throttled}
+                  class:unknown={site.up === null && !site.throttled}
                   aria-hidden="true"
                 ></span>
                 <a href={`/work/${site.slug}`}>{site.name}</a>
-                <span class="visually-hidden">{site.up === null ? 'not checked yet' : site.up ? 'up' : 'down'}</span>
+                <span class="visually-hidden">{site.throttled ? 'rate-limited by the host' : site.up === null ? 'not checked yet' : site.up ? 'up' : 'down'}</span>
               </th>
               <td class="num mono">
-                {#if site.up === false}
+                {#if site.throttled}
+                  <span class="warn" title="The host answered 429 Too Many Requests on every attempt. It is throttling the monitor, which doesn't count as up or down.">Rate-limited</span>
+                {:else if site.up === false}
                   <span class="bad">{site.status ? `HTTP ${site.status}` : 'Timeout'}</span>
                 {:else}
                   {site.lastMs != null ? `${site.lastMs} ms` : '–'}
@@ -170,6 +182,9 @@
                   <svg viewBox="0 0 120 28" class="spark" aria-hidden="true" preserveAspectRatio="none">
                     {#each spark.fails as x}
                       <line x1={x} x2={x} y1="0" y2="28" class="fail" />
+                    {/each}
+                    {#each spark.limited as x}
+                      <line x1={x} x2={x} y1="0" y2="28" class="limited" />
                     {/each}
                     <path d={spark.line} />
                   </svg>
@@ -224,6 +239,7 @@
   .spark-col { width: 140px; }
   .small { font-size: 0.72rem; }
   .bad { color: #ff6b5e; }
+  .warn { color: #f5b84a; cursor: help; }
 
   .dot {
     display: inline-block;
@@ -236,6 +252,7 @@
   }
   .dot.up { background: #3ddc84; box-shadow: 0 0 0 3px color-mix(in oklab, #3ddc84 25%, transparent); }
   .dot.down { background: #ff6b5e; box-shadow: 0 0 0 3px color-mix(in oklab, #ff6b5e 25%, transparent); }
+  .dot.limited { background: #f5b84a; box-shadow: 0 0 0 3px color-mix(in oklab, #f5b84a 25%, transparent); }
   .dot.unknown { background: var(--muted); }
   .pulse { animation: pulse 1.6s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
@@ -243,12 +260,16 @@
   .spark { width: 120px; height: 28px; overflow: visible; }
   .spark path { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
   .spark .fail { stroke: #ff6b5e; stroke-width: 2; opacity: 0.8; vector-effect: non-scaling-stroke; }
+  .spark .limited { stroke: #f5b84a; stroke-width: 2; opacity: 0.6; vector-effect: non-scaling-stroke; }
   /* Brighter status colours wash out on the light background, so use deeper ones */
   :global([data-theme='light']) .dot.up { background: #12a150; box-shadow: 0 0 0 3px color-mix(in oklab, #12a150 25%, transparent); }
   :global([data-theme='light']) .bad,
   :global([data-theme='light']) .dot.down { color: #c62828; }
   :global([data-theme='light']) .dot.down { background: #c62828; box-shadow: 0 0 0 3px color-mix(in oklab, #c62828 25%, transparent); }
   :global([data-theme='light']) .spark .fail { stroke: #c62828; }
+  :global([data-theme='light']) .warn { color: #a15c00; }
+  :global([data-theme='light']) .dot.limited { background: #c77700; box-shadow: 0 0 0 3px color-mix(in oklab, #c77700 25%, transparent); }
+  :global([data-theme='light']) .spark .limited { stroke: #c77700; }
 
   .compact th, .compact td { padding-block: 0.65rem; }
 
