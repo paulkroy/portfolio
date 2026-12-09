@@ -1,0 +1,52 @@
+---
+interface Props {
+  quote: string;
+  name: string;
+  title: string;
+  company: string;
+  companyUrl?: string;
+}
+const { quote, name, title, company, companyUrl } = Astro.props;
+---
+
+<figure class="testimonial">
+  <svg class="mark" viewBox="0 0 48 36" aria-hidden="true">
+    <path d="M0 36V21C0 9 6 2 18 0l2 5c-7 2-10 6-10 12h8v19H0Zm28 0V21c0-12 6-19 18-21l2 5c-7 2-10 6-10 12h8v19H28Z" />
+  </svg>
+  <blockquote>
+    <p>{quote}</p>
+  </blockquote>
+  <figcaption>
+    <span class="name">{name}</span>
+    <span class="role">
+      {title}, {companyUrl ? <a href={companyUrl} target="_blank" rel="noopener">{company}</a> : company}
+    </span>
+  </figcaption>
+</figure>
+
+<style>
+  .testimonial {
+    display: grid;
+    gap: 1.5rem;
+    max-width: 52rem;
+    margin: 0;
+    padding: clamp(1.75rem, 1rem + 3vw, 3rem);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius);
+  }
+  .mark { width: 2.5rem; height: auto; fill: var(--accent); }
+  blockquote { margin: 0; }
+  blockquote p {
+    font-size: var(--step-1);
+    line-height: 1.5;
+    color: var(--text);
+    text-wrap: pretty;
+  }
+  figcaption { display: grid; gap: 0.2rem; }
+  .name { font-weight: 600; }
+  .role { color: var(--muted); font-size: var(--step--1); }
+  .role a { color: inherit; text-decoration: underline; text-underline-offset: 0.2em; }
+  .role a:hover { color: var(--accent); }
+</style>

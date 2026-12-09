@@ -5,6 +5,7 @@ import MapLive, { type Pin } from '../components/MapLive';
 import ProjectCard from '../components/ProjectCard.astro';
 import LayoutToggle from '../components/LayoutToggle.astro';
 import StatusBoard from '../components/StatusBoard.svelte';
+import Testimonial from '../components/Testimonial.astro';
 import { getProjects, onMap } from '../lib/projects';
 import { site } from '../data/site';
 
@@ -55,6 +56,16 @@ const suburbs = new Set(projects.map((p) => p.data.location).filter(onMap));
       <a class="btn" href="/work">All client work</a>
     </div>
   </section>
+
+  {site.testimonial && (
+    <section class="section container" aria-labelledby="testimonial-heading">
+      <div class="section-head">
+        <h2 id="testimonial-heading">From my employer</h2>
+        <p>What it's like to work with me, from the studio I build client sites for every day.</p>
+      </div>
+      <Testimonial {...site.testimonial} />
+    </section>
+  )}
 
   <section id="status" class="section container">
     <div class="section-head">

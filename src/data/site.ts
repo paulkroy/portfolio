@@ -12,6 +12,9 @@ export const site = {
   turnstileSiteKey: '0x4AAAAAAGkPJU6WQhmhhtLa',
   education: 'Bachelor of IT, RMIT University',
   workRights: 'Full work rights to Apr 2027 (subclass 485)',
+  // Quote from Paul's employer, shown on the home page. Only real, approved words go here.
+  // Set to null to hide the section.
+  testimonial: null as null | { quote: string; name: string; title: string; company: string; companyUrl?: string },
   description:
     'Paul Roy is a Melbourne web developer who designs and builds websites for local businesses, from WordPress and WooCommerce to hand-built Astro sites on Cloudflare.',
 };
