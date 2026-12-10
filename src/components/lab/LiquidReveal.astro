@@ -1,0 +1,21 @@
+<div class="liquid" data-liquid>
+  <canvas aria-label="Two layers of type. Moving the pointer melts the top layer away to show the one underneath."></canvas>
+</div>
+
+<script>
+  import { initLiquid } from '../../lab/liquid';
+  document.querySelectorAll<HTMLElement>('[data-liquid]').forEach(initLiquid);
+</script>
+
+<style>
+  .liquid {
+    position: relative;
+    height: min(78vh, 760px);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: #0b0d0f;
+    touch-action: pan-y;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
