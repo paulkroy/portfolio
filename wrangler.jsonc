@@ -30,12 +30,17 @@
     { "name": "CHAT_LIMIT_IP", "namespace_id": "7101", "simple": { "limit": 10, "period": 60 } },
     { "name": "CHAT_LIMIT_SITE", "namespace_id": "7102", "simple": { "limit": 60, "period": 60 } },
     // Contact form: a few messages a minute per visitor is plenty for a person, and stops floods.
-    { "name": "CONTACT_LIMIT_IP", "namespace_id": "7103", "simple": { "limit": 3, "period": 60 } }
+    { "name": "CONTACT_LIMIT_IP", "namespace_id": "7103", "simple": { "limit": 3, "period": 60 } },
+    // Studio (Claude agents, paid per token): a few pieces a minute per visitor, and a site-wide ceiling.
+    { "name": "STUDIO_LIMIT_IP", "namespace_id": "7104", "simple": { "limit": 3, "period": 60 } },
+    { "name": "STUDIO_LIMIT_SITE", "namespace_id": "7105", "simple": { "limit": 15, "period": 60 } }
   ],
   // Contact form email (Cloudflare Email Service). Locked to one recipient so the binding can only ever email Paul.
   "send_email": [
     { "name": "EMAIL", "allowed_destination_addresses": ["paulkroy2000@gmail.com"], "allowed_sender_addresses": ["contact@paulkroy.tech"] }
   ],
+  // Most studio generations per UTC day (counted in D1). ANTHROPIC_API_KEY is a secret, not a var.
+  "vars": { "STUDIO_DAILY_CAP": "100" },
   "triggers": {
     // Check every client site every 10 minutes.
     "crons": ["*/10 * * * *"]

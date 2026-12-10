@@ -1,0 +1,571 @@
+---
+import Base from '../layouts/Base.astro';
+import { presets, ideaSuggestions } from '../data/studio-presets';
+---
+
+<Base title="Studio" description="A generative art studio: describe a visual and two Claude agents, an art director and a creative coder, build it as a live canvas animation.">
+  <section class="container section">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Studio</p>
+        <h1>Describe a visual. Two agents build it.</h1>
+      </div>
+      <p>
+        An art director agent writes a brief, a creative coder agent turns it into a live canvas animation, and you can
+        keep refining it. Both are Claude, streamed through a Cloudflare Worker. The code runs in a locked-down sandbox.
+      </p>
+    </div>
+
+    <div class="studio" data-xray="studio">
+      <div class="stage-col">
+        <div class="stage">
+          <iframe id="stage" title="Generated artwork" sandbox="allow-scripts"></iframe>
+          <div class="stage-status mono" id="stage-status" hidden></div>
+        </div>
+        <div class="toolbar">
+          <span class="piece-title" id="piece-title">Amber drift</span>
+          <div class="tools">
+            <button type="button" class="btn" id="btn-save">Save PNG</button>
+            <button type="button" class="btn" id="btn-full">Full screen</button>
+          </div>
+        </div>
+
+        <form class="prompt" id="prompt-form">
+          <label for="idea" class="mono label" id="idea-label">Describe a visual</label>
+          <textarea id="idea" name="idea" rows="3" maxlength="400" required placeholder="Glowing jellyfish drifting through deep blue water…"></textarea>
+          <div class="prompt-row">
+            <label class="refine-toggle" id="refine-wrap" hidden>
+              <input type="checkbox" id="refine" checked />
+              <span>Change the current piece</span>
+            </label>
+            <button type="submit" class="btn btn--primary" id="btn-go">Create</button>
+          </div>
+          <p class="error" id="error" role="alert" hidden></p>
+        </form>
+
+        <div class="chips" aria-label="Ideas to try">
+          {ideaSuggestions.map((idea) => <button type="button" class="chip" data-idea={idea}>{idea}</button>)}
+        </div>
+      </div>
+
+      <aside class="side">
+        <div class="panel">
+          <h2 class="mono label">Presets</h2>
+          <div class="presets">
+            {presets.map((p, i) => <button type="button" class="preset" data-preset={i}>{p.title}</button>)}
+          </div>
+        </div>
+
+        <div class="panel agents" aria-live="polite">
+          <div class="agent" id="agent-director">
+            <h2 class="mono label"><span class="dot"></span>Art director</h2>
+            <p class="brief" id="brief">{presets[0].idea}</p>
+          </div>
+          <div class="agent" id="agent-coder">
+            <h2 class="mono label"><span class="dot"></span>Creative coder</h2>
+            <details>
+              <summary class="mono">Show code</summary>
+              <pre><code id="code"></code></pre>
+            </details>
+          </div>
+        </div>
+
+        <div class="panel" id="history-panel" hidden>
+          <h2 class="mono label">Your pieces</h2>
+          <ul class="history" id="history"></ul>
+        </div>
+      </aside>
+    </div>
+  </section>
+</Base>
+
+<script>
+  import { presets } from '../data/studio-presets';
+
+  interface Piece {
+    title: string;
+    idea: string;
+    brief: string;
+    code: string;
+  }
+
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const frame = $<HTMLIFrameElement>('stage');
+  const form = $<HTMLFormElement>('prompt-form');
+  const ideaInput = $<HTMLTextAreaElement>('idea');
+  const refineWrap = $<HTMLElement>('refine-wrap');
+  const refineBox = $<HTMLInputElement>('refine');
+  const goBtn = $<HTMLButtonElement>('btn-go');
+  const errorEl = $<HTMLElement>('error');
+  const briefEl = $<HTMLElement>('brief');
+  const codeEl = $<HTMLElement>('code');
+  const titleEl = $<HTMLElement>('piece-title');
+  const statusEl = $<HTMLElement>('stage-status');
+  const director = $<HTMLElement>('agent-director');
+  const coder = $<HTMLElement>('agent-coder');
+  const historyEl = $<HTMLUListElement>('history');
+  const historyPanel = $<HTMLElement>('history-panel');
+
+  let current: Piece = { title: presets[0].title, idea: presets[0].idea, brief: presets[0].idea, code: presets[0].code };
+  let generated = false;
+  let busy = false;
+
+  // The sandbox page: a full-window canvas, pointer tracking and an error/snapshot bridge to this page.
+  // `sandbox="allow-scripts"` without allow-same-origin gives it an opaque origin (no cookies, storage or
+  // access to this page), and its CSP blocks every network request.
+  function sandboxDoc(code: string): string {
+    const safe = code.replace(/<\/script/gi, '<\\/script');
+    return `<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0b0d0f}canvas{display:block;width:100vw;height:100vh;touch-action:none}</style>
+</head><body><canvas id="c"></canvas><script>
+const canvas = document.getElementById('c');
+const pointer = { x: null, y: null, down: false };
+const resizeFns = [];
+function onResize(fn) { resizeFns.push(fn); }
+function fit() {
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; resizeFns.forEach((f) => { try { f(w, h); } catch (e) { report(e); } }); }
+}
+fit(); addEventListener('resize', fit);
+addEventListener('pointermove', (e) => { pointer.x = e.clientX; pointer.y = e.clientY; });
+addEventListener('pointerdown', (e) => { pointer.down = true; pointer.x = e.clientX; pointer.y = e.clientY; });
+addEventListener('pointerup', () => { pointer.down = false; });
+addEventListener('pointerleave', () => { pointer.down = false; });
+function report(e) { parent.postMessage({ studio: 'error', message: String(e && e.message || e) }, '*'); }
+addEventListener('error', (e) => report(e.error || e.message));
+addEventListener('message', (e) => {
+  if (!e.data || e.data.studio !== 'snapshot') return;
+  const max = e.data.max || 1024, scale = Math.min(1, max / canvas.width);
+  const out = document.createElement('canvas');
+  out.width = Math.round(canvas.width * scale); out.height = Math.round(canvas.height * scale);
+  const o = out.getContext('2d'); o.fillStyle = '#0b0d0f'; o.fillRect(0, 0, out.width, out.height);
+  try { o.drawImage(canvas, 0, 0, out.width, out.height); } catch (err) {}
+  parent.postMessage({ studio: 'snapshot', id: e.data.id, url: out.toDataURL(e.data.type || 'image/jpeg', 0.88) }, '*');
+});
+<\/script><script>
+try {
+${safe}
+} catch (e) { report(e); }
+<\/script></body></html>`;
+  }
+
+  function play(piece: Piece) {
+    current = piece;
+    frame.srcdoc = sandboxDoc(piece.code);
+    titleEl.textContent = piece.title;
+    briefEl.textContent = piece.brief;
+    codeEl.textContent = piece.code;
+    showStatus('');
+  }
+
+  function showStatus(text: string) {
+    statusEl.textContent = text;
+    statusEl.hidden = !text;
+  }
+
+  function showError(text: string) {
+    errorEl.textContent = text;
+    errorEl.hidden = !text;
+  }
+
+  // Snapshots of the running canvas, for saving and for the director to look at when refining.
+  let snapId = 0;
+  function snapshot(type = 'image/jpeg', max = 1024): Promise<string | null> {
+    const id = ++snapId;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => { removeEventListener('message', onMsg); resolve(null); }, 1500);
+      function onMsg(e: MessageEvent) {
+        if (e.source !== frame.contentWindow || e.data?.studio !== 'snapshot' || e.data.id !== id) return;
+        clearTimeout(timer);
+        removeEventListener('message', onMsg);
+        resolve(e.data.url);
+      }
+      addEventListener('message', onMsg);
+      frame.contentWindow?.postMessage({ studio: 'snapshot', id, type, max }, '*');
+    });
+  }
+
+  // Sketch errors surface under the stage, with an offer to have the coder fix them.
+  addEventListener('message', (e) => {
+    if (e.source !== frame.contentWindow || e.data?.studio !== 'error') return;
+    const message = String(e.data.message).slice(0, 200);
+    showStatus(`The sketch hit an error: ${message}`);
+    if (generated && !busy) {
+      ideaInput.value = `Fix this error and keep everything else the same: ${message}`;
+      refineBox.checked = true;
+    }
+  });
+
+  function titleFrom(brief: string, fallback: string): string {
+    const line = brief.split('\n').find((l) => /^title:/i.test(l.trim()));
+    return line ? line.replace(/^\s*title:\s*/i, '').trim() : fallback;
+  }
+
+  function setAgent(active: 'director' | 'coder' | null) {
+    director.toggleAttribute('data-active', active === 'director');
+    coder.toggleAttribute('data-active', active === 'coder');
+  }
+
+  async function generate(idea: string, refine: boolean) {
+    busy = true;
+    goBtn.disabled = true;
+    goBtn.textContent = 'Working…';
+    showError('');
+
+    const body: Record<string, unknown> = { idea };
+    if (refine) {
+      body.code = current.code;
+      const shot = await snapshot();
+      if (shot) body.snapshot = { media_type: 'image/jpeg', data: shot.split(',')[1] };
+    }
+
+    let brief = '';
+    let code = '';
+    briefEl.textContent = '';
+    codeEl.textContent = '';
+    showStatus(refine ? 'The art director is looking at your piece…' : 'The art director is sketching a brief…');
+
+    try {
+      const res = await fetch('/api/studio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error ?? `The studio returned ${res.status}.`);
+      }
+
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = '';
+      let finished = false;
+      while (!finished) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        let split;
+        while ((split = buffer.indexOf('\n\n')) !== -1) {
+          const raw = buffer.slice(0, split);
+          buffer = buffer.slice(split + 2);
+          const event = raw.match(/^event: (.*)$/m)?.[1];
+          const data = JSON.parse(raw.match(/^data: (.*)$/m)?.[1] ?? 'null');
+          if (event === 'stage') {
+            setAgent(data.agent);
+            if (data.agent === 'coder') {
+              showStatus('The creative coder is writing the sketch…');
+              (coder.querySelector('details') as HTMLDetailsElement).open = true;
+            }
+          } else if (event === 'brief') {
+            brief += data.delta;
+            briefEl.textContent = brief;
+          } else if (event === 'code') {
+            code += data.delta;
+            codeEl.textContent = code;
+            codeEl.parentElement!.scrollTop = codeEl.parentElement!.scrollHeight;
+          } else if (event === 'done') {
+            const piece = { title: titleFrom(data.brief, 'Untitled'), idea, brief: data.brief, code: data.code };
+            generated = true;
+            play(piece);
+            await remember(piece);
+            finished = true;
+          } else if (event === 'error') {
+            throw new Error(data.message);
+          }
+        }
+      }
+      if (!finished) throw new Error('The connection dropped. Please try again.');
+      ideaInput.value = '';
+      refineWrap.hidden = false;
+      refineBox.checked = true;
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Something went wrong.');
+      briefEl.textContent = current.brief;
+      codeEl.textContent = current.code;
+      showStatus('');
+    } finally {
+      busy = false;
+      setAgent(null);
+      goBtn.disabled = false;
+      updateButton();
+    }
+  }
+
+  // History: the visitor's last pieces, kept in this browser only.
+  const HISTORY_KEY = 'studio-pieces';
+  type Saved = Piece & { thumb: string | null };
+  function loadHistory(): Saved[] {
+    try { return JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]'); } catch { return []; }
+  }
+  async function remember(piece: Piece) {
+    // Give the sketch a moment to draw before taking the thumbnail.
+    await new Promise((r) => setTimeout(r, 1200));
+    const thumb = await snapshot('image/jpeg', 240);
+    const list = [{ ...piece, thumb }, ...loadHistory()].slice(0, 8);
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); } catch {}
+    renderHistory();
+  }
+  function renderHistory() {
+    const list = loadHistory();
+    historyPanel.hidden = list.length === 0;
+    historyEl.replaceChildren(...list.map((piece) => {
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.title = piece.idea;
+      if (piece.thumb) {
+        const img = document.createElement('img');
+        img.src = piece.thumb;
+        img.alt = '';
+        btn.append(img);
+      }
+      const span = document.createElement('span');
+      span.textContent = piece.title;
+      btn.append(span);
+      btn.addEventListener('click', () => {
+        generated = true;
+        refineWrap.hidden = false;
+        play(piece);
+        updateButton();
+      });
+      li.append(btn);
+      return li;
+    }));
+  }
+
+  function updateButton() {
+    if (busy) return;
+    goBtn.textContent = !refineWrap.hidden && refineBox.checked ? 'Refine' : 'Create';
+    $('idea-label').textContent = !refineWrap.hidden && refineBox.checked ? 'What should change?' : 'Describe a visual';
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const idea = ideaInput.value.trim();
+    if (!idea || busy) return;
+    generate(idea, !refineWrap.hidden && refineBox.checked);
+  });
+  ideaInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) form.requestSubmit();
+  });
+  refineBox.addEventListener('change', updateButton);
+
+  document.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = presets[Number(btn.dataset.preset)];
+      // A preset can be refined by the agents like any other piece.
+      generated = true;
+      refineWrap.hidden = false;
+      play({ title: p.title, idea: p.idea, brief: p.idea, code: p.code });
+      updateButton();
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>('[data-idea]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ideaInput.value = btn.dataset.idea!;
+      refineBox.checked = false;
+      updateButton();
+      ideaInput.focus();
+    });
+  });
+
+  $('btn-save').addEventListener('click', async () => {
+    const url = await snapshot('image/png', 4096);
+    if (!url) return;
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${current.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+    a.click();
+  });
+  $('btn-full').addEventListener('click', () => frame.requestFullscreen?.());
+
+  play(current);
+  generated = true;
+  refineWrap.hidden = false;
+  updateButton();
+  renderHistory();
+</script>
+
+<style>
+  h1 { font-size: var(--step-3); margin-top: 0.5rem; max-width: 20ch; }
+
+  .studio {
+    display: grid;
+    gap: 2rem;
+  }
+  @media (min-width: 1024px) {
+    .studio { grid-template-columns: minmax(0, 1fr) 340px; }
+  }
+
+  .stage {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: #0b0d0f;
+  }
+  .stage iframe {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+  .stage-status {
+    position: absolute;
+    left: 0.75rem;
+    bottom: 0.75rem;
+    max-width: calc(100% - 1.5rem);
+    padding: 0.4rem 0.7rem;
+    border-radius: 6px;
+    background: rgb(11 13 15 / 0.8);
+    color: #ede8dc;
+    font-size: 0.8rem;
+    pointer-events: none;
+  }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-top: 0.75rem;
+  }
+  .piece-title { font-weight: 600; }
+  .tools { display: flex; gap: 0.5rem; }
+
+  .label {
+    display: block;
+    margin-bottom: 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .prompt { margin-top: 1.5rem; }
+  .prompt textarea {
+    width: 100%;
+    padding: 0.8rem 0.9rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    resize: vertical;
+  }
+  .prompt textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .prompt-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1rem;
+    margin-top: 0.75rem;
+  }
+  .refine-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-right: auto;
+    color: var(--muted);
+    font-size: var(--step--1);
+  }
+  .refine-toggle input { accent-color: var(--accent); }
+  .error { margin-top: 0.75rem; color: #ff8a7a; font-size: var(--step--1); }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+  }
+  .chip, .preset {
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--step--1);
+    cursor: pointer;
+  }
+  .chip:hover, .preset:hover { border-color: var(--accent); color: var(--text); }
+
+  .side { display: grid; align-content: start; gap: 1.5rem; }
+  .panel {
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
+  }
+  .presets { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+  .agents { display: grid; gap: 1.25rem; }
+  .agent .label { display: flex; align-items: center; gap: 0.5rem; }
+  .agent .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--line-strong);
+  }
+  .agent[data-active] .dot {
+    background: var(--tertiary);
+    box-shadow: 0 0 0 0 var(--tertiary);
+    animation: pulse 1.4s infinite;
+  }
+  @keyframes pulse {
+    70% { box-shadow: 0 0 0 8px transparent; }
+    100% { box-shadow: 0 0 0 0 transparent; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .agent[data-active] .dot { animation: none; }
+  }
+  .brief {
+    white-space: pre-wrap;
+    color: var(--muted);
+    font-size: var(--step--1);
+    min-height: 3em;
+  }
+  summary { cursor: pointer; font-size: var(--step--1); color: var(--muted); }
+  pre {
+    max-height: 320px;
+    overflow: auto;
+    margin-top: 0.5rem;
+    padding: 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    font-size: 0.72rem;
+    line-height: 1.5;
+  }
+
+  .history {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    padding: 0;
+    list-style: none;
+  }
+  .history button {
+    display: grid;
+    gap: 0.35rem;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.75rem;
+    text-align: left;
+    cursor: pointer;
+  }
+  .history img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  .history button:hover { color: var(--text); }
+  .history button:hover img { border-color: var(--accent); }
+</style>
