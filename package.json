@@ -19,6 +19,7 @@
     "wrangler": "^4.149.0"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
     "@astrojs/react": "^7.0.1",
     "@astrojs/svelte": "^9.0.1",
     "@fontsource-variable/geist": "^5.3.0",

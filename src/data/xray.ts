@@ -142,6 +142,24 @@ return KEYS.every((key) => {
     code: `const usedBy = (tool: string) =>
   projects.filter((p) => p.data.stack.includes(tool));`,
   },
+  studio: {
+    title: 'Two agents, one sandbox',
+    body: [
+      'The Worker chains two Claude calls: an art director writes a brief (and, when refining, looks at a snapshot of the current frame), then a creative coder turns it into canvas code. Both stream to the page as server-sent events.',
+      'Model-written code never runs on this site. It runs in an iframe with sandbox="allow-scripts" (an opaque origin with no cookies or storage) and a CSP of default-src \'none\', so it cannot make a single network request. Snapshots come back over postMessage.',
+      'Per-visitor and site-wide rate limits plus a daily cap counted in D1 keep the token bill bounded.',
+    ],
+    file: 'worker/studio.ts',
+    lang: 'ts',
+    code: `const director = client.beta.messages.stream({
+  model: MODEL, system: DIRECTOR_PROMPT,
+  output_config: { effort: 'low' },
+  messages: [{ role: 'user', content: [snapshot, idea] }],
+});
+director.on('text', (delta) => send('brief', { delta }));
+const brief = text(await director.finalMessage());
+// ...then the coder streams the sketch the same way`,
+  },
   header: {
     title: 'Sticky, translucent header',
     body: [
