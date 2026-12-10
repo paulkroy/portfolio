@@ -27,8 +27,7 @@ const suburbs = new Set(projects.map((p) => p.data.location).filter(onMap));
       </p>
       <div class="actions">
         <a class="btn btn--primary" href="/work">See the work</a>
-        <a class="btn" href={`mailto:${site.email}`}>Email me</a>
-        <a class="btn" href={site.resume}>Résumé (PDF)</a>
+        <a class="btn" href="/contact">Contact me</a>
       </div>
       <dl class="stats" data-xray="stats">
         <div><dt>Live client sites</dt><dd>{projects.length}</dd></div>
