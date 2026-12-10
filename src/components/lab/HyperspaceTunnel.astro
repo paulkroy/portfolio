@@ -1,0 +1,24 @@
+---
+import { projectThumbs } from './projectThumbs';
+const thumbs = await projectThumbs(512);
+---
+
+<div class="tunnel" data-tunnel data-images={JSON.stringify(thumbs.map((t) => t.src))}>
+  <div class="stage">
+    <canvas aria-label="A tunnel lined with screenshots of client websites, flying forward."></canvas>
+    <p class="speed mono" aria-hidden="true"><span data-speed>1.0</span>× warp</p>
+  </div>
+</div>
+
+<script>
+  import { initTunnel } from '../../lab/tunnel';
+  document.querySelectorAll<HTMLElement>('[data-tunnel]').forEach(initTunnel);
+</script>
+
+<style>
+  .tunnel { position: relative; height: 300vh; }
+  .stage { position: sticky; top: 0; height: 100vh; overflow: hidden; background: var(--bg); cursor: grab; touch-action: pan-y; }
+  .stage:active { cursor: grabbing; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .speed { position: absolute; right: 1.25rem; bottom: 1.25rem; font-size: 0.8rem; color: var(--muted); }
+</style>

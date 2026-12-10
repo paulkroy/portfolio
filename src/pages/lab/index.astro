@@ -1,0 +1,74 @@
+---
+import Base from '../../layouts/Base.astro';
+import { lab } from '../../data/lab';
+---
+
+<Base title="Lab" description="Ten web effects rebuilt from scratch by Paul Roy: liquid reveals, 3D flythroughs, particle shapes, genie scroll and more. Each has its own live demo.">
+  <section class="container lab">
+    <header class="section-head">
+      <div>
+        <p class="eyebrow">Lab · {lab.length} effects</p>
+        <h1>Effects that don’t feel like templates</h1>
+      </div>
+      <p>Ten effects I’ve seen on great sites, rebuilt from scratch for this one. Each page has a live demo, how it’s built, and a link to a real site that does it.</p>
+    </header>
+
+    <ol class="list" data-xray="lab-index">
+      {lab.map((e, i) => (
+        <li>
+          <a href={`/lab/${e.slug}`}>
+            <span class="num mono">{String(i + 1).padStart(2, '0')}</span>
+            <span class="title">{e.title}</span>
+            <span class="blurb">{e.blurb}</span>
+            <span class="tech mono">{e.tech.slice(0, 2).join(' · ')}</span>
+            <span class="arrow" aria-hidden="true">→</span>
+          </a>
+        </li>
+      ))}
+    </ol>
+  </section>
+</Base>
+
+<style>
+  .lab { padding-block: 2rem var(--section); }
+  h1 { margin-top: 0.5rem; font-size: var(--step-3); max-width: 16ch; }
+  .list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); counter-reset: none; }
+  .list li { border-bottom: 1px solid var(--line); }
+  .list a {
+    position: relative;
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, 1.1fr) minmax(0, 1.4fr) 10rem 2rem;
+    align-items: baseline;
+    gap: 1rem;
+    padding: 1.4rem 0.5rem;
+    text-decoration: none;
+    overflow: hidden;
+    isolation: isolate;
+  }
+  /* An amber wipe fills the row on hover */
+  .list a::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--accent);
+    clip-path: inset(0 100% 0 0);
+    transition: clip-path 0.45s var(--ease);
+  }
+  .list a:hover::before, .list a:focus-visible::before { clip-path: inset(0 0 0 0); }
+  .list a:hover, .list a:focus-visible { color: var(--accent-ink); }
+  .list a:hover .blurb, .list a:hover .tech, .list a:hover .num,
+  .list a:focus-visible .blurb, .list a:focus-visible .tech, .list a:focus-visible .num { color: var(--accent-ink); }
+  .num { color: var(--muted); font-size: var(--step--1); }
+  .title { font-size: var(--step-2); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
+  .blurb { color: var(--muted); }
+  .tech { color: var(--muted); font-size: 0.75rem; }
+  .arrow { justify-self: end; font-size: var(--step-1); transition: translate 0.3s var(--ease); }
+  .list a:hover .arrow { translate: 0.3rem 0; }
+  @media (max-width: 900px) {
+    .list a { grid-template-columns: 2.5rem minmax(0, 1fr) 1.5rem; }
+    .blurb { grid-column: 2; grid-row: 2; }
+    .tech { display: none; }
+    .arrow { grid-column: 3; grid-row: 1; }
+  }
+</style>

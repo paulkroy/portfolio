@@ -1,0 +1,114 @@
+---
+import Base from '../../layouts/Base.astro';
+import { lab, type LabEffect } from '../../data/lab';
+import { hostname } from '../../lib/projects';
+import LiquidReveal from '../../components/lab/LiquidReveal.astro';
+import Flythrough from '../../components/lab/Flythrough.astro';
+import ClickMomentum from '../../components/lab/ClickMomentum.astro';
+import ParticleDisintegration from '../../components/lab/ParticleDisintegration.astro';
+import GenieScroll from '../../components/lab/GenieScroll.astro';
+import ProductFlip from '../../components/lab/ProductFlip.astro';
+import HyperspaceTunnel from '../../components/lab/HyperspaceTunnel.astro';
+import ClipPathReveal from '../../components/lab/ClipPathReveal.astro';
+import CylinderCarousel from '../../components/lab/CylinderCarousel.astro';
+import AgenticBuild from '../../components/lab/AgenticBuild.astro';
+
+export function getStaticPaths() {
+  return lab.map((effect, i) => ({
+    params: { slug: effect.slug },
+    props: { effect, n: i + 1, prev: lab[(i - 1 + lab.length) % lab.length], next: lab[(i + 1) % lab.length] },
+  }));
+}
+
+interface Props { effect: LabEffect; n: number; prev: LabEffect; next: LabEffect }
+const { effect, n, prev, next } = Astro.props;
+
+const demos = {
+  'liquid-cursor-reveal': LiquidReveal,
+  '3d-page-flythrough': Flythrough,
+  'object-click-momentum': ClickMomentum,
+  'particle-disintegration': ParticleDisintegration,
+  'genie-scroll': GenieScroll,
+  '3d-product-flip': ProductFlip,
+  'hyperspace-tunnel': HyperspaceTunnel,
+  'clip-path-reveal': ClipPathReveal,
+  'cylinder-carousel': CylinderCarousel,
+  'agentic-build': AgenticBuild,
+} as const;
+const Demo = demos[effect.slug as keyof typeof demos];
+// Scroll-driven demos run full-bleed; the rest sit in the content column
+const fullBleed = ['3d-page-flythrough', 'particle-disintegration', 'genie-scroll', '3d-product-flip', 'hyperspace-tunnel', 'clip-path-reveal', 'cylinder-carousel'].includes(effect.slug);
+---
+
+<Base title={`${effect.title} · Lab`} description={`${effect.blurb} A live demo built from scratch by Paul Roy.`}>
+  <article class="effect">
+    <div class="container">
+      <a class="back mono" href="/lab">← All effects</a>
+      <header class="head">
+        <p class="eyebrow">Lab · {String(n).padStart(2, '0')} / {String(lab.length).padStart(2, '0')}</p>
+        <h1>{effect.title}</h1>
+        <p class="lede">{effect.blurb}</p>
+        <div class="actions">
+          <p class="hint mono"><span aria-hidden="true">↳</span> {effect.hint}</p>
+          <a class="btn" href={effect.seenOn.url} target="_blank" rel="noopener">
+            See it on {effect.seenOn.name} <span class="muted mono">{hostname(effect.seenOn.url)}</span> <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </header>
+    </div>
+
+    <div class:list={['demo', fullBleed ? 'bleed' : 'container']} data-xray="lab-demo">
+      <Demo />
+    </div>
+
+    <div class="container">
+      <section class="how">
+        <h2>How it’s built</h2>
+        <div class="how-body">
+          {effect.how.map((p) => <p>{p}</p>)}
+          <ul class="chips">{effect.tech.map((t) => <li>{t}</li>)}</ul>
+        </div>
+      </section>
+
+      <nav class="pager" aria-label="More effects">
+        <a href={`/lab/${prev.slug}`}><span class="eyebrow">Previous</span>{prev.title}</a>
+        <a href={`/lab/${next.slug}`} class="next"><span class="eyebrow">Next</span>{next.title}</a>
+      </nav>
+    </div>
+  </article>
+</Base>
+
+<style>
+  .effect { padding-block: 2rem var(--section); }
+  .back { display: inline-block; margin-bottom: 2.5rem; font-size: var(--step--1); color: var(--muted); text-decoration: none; }
+  .back:hover { color: var(--text); }
+  .head { display: grid; gap: 1rem; justify-items: start; max-width: 54rem; }
+  h1 { font-size: var(--step-4); }
+  .lede { font-size: var(--step-1); line-height: 1.5; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: 0.5rem; }
+  .hint { font-size: var(--step--1); color: var(--accent); }
+  .btn .muted { font-size: 0.75rem; }
+  .demo { margin-block: clamp(2rem, 1.5rem + 2vw, 3.5rem); }
+  .how {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 1rem 3rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--line);
+  }
+  @media (max-width: 760px) { .how { grid-template-columns: 1fr; } }
+  .how h2 { font-size: var(--step-2); }
+  .how-body { display: grid; gap: 1rem; max-width: 62ch; }
+  .how-body p { color: var(--muted); font-size: var(--step-1); line-height: 1.6; }
+  .pager {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin-top: var(--section);
+    padding-top: 2rem;
+    border-top: 1px solid var(--line);
+  }
+  .pager a { display: grid; gap: 0.25rem; font-size: var(--step-1); font-weight: 600; text-decoration: none; }
+  .pager a:hover { color: var(--accent); }
+  .pager .next { text-align: right; }
+</style>
