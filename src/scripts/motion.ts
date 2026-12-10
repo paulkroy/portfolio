@@ -107,6 +107,14 @@ function initCursor() {
 
   // Ring grows over anything clickable
   document.addEventListener('pointerover', (e) => {
+    // An iframe (the /studio sandbox) keeps pointer events to itself, so the
+    // follower would freeze at its edge: hide it there and let the iframe's own
+    // cursor show. The next pointermove outside brings it back.
+    if ((e.target as Element).closest('iframe')) {
+      dot.style.opacity = '0';
+      ring.style.opacity = '0';
+      return;
+    }
     const hot = (e.target as Element).closest('a, button, .btn, [role="button"]');
     ring.dataset.hot = hot ? 'true' : 'false';
   });
