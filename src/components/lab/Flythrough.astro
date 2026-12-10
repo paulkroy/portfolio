@@ -1,0 +1,87 @@
+---
+// Sections of a made-up product launch page, laid flat on a 3D floor.
+const panels = [
+  { tag: 'Hero', title: 'Winter Edition', body: 'Over 150 updates to the way you build.', tone: 'accent' },
+  { tag: 'Feature', title: 'Agents', body: 'Hand off the repetitive work. Keep the framework.', tone: 'xray' },
+  { tag: 'Feature', title: 'Edge deploys', body: 'Ship to 300 cities in one command.', tone: 'tertiary' },
+  { tag: 'Feature', title: 'Live status', body: 'Every client site checked every few minutes.', tone: 'accent' },
+  { tag: 'Feature', title: 'Design system', body: 'Tokens, type scale and motion, shared everywhere.', tone: 'xray' },
+  { tag: 'Outro', title: 'That’s the edition.', body: 'Scroll back up to fly it again.', tone: 'tertiary' },
+];
+---
+
+<div class="fly" data-fly>
+  <div class="stage">
+    <div class="scene">
+      <div class="track">
+        {panels.map((p, i) => (
+          <section class={`panel tone-${p.tone}`} style={`--i:${i}`}>
+            <span class="mono tag">{String(i + 1).padStart(2, '0')} · {p.tag}</span>
+            <h3>{p.title}</h3>
+            <p>{p.body}</p>
+            <div class="mock" aria-hidden="true"><span></span><span></span><span></span></div>
+          </section>
+        ))}
+      </div>
+    </div>
+    <div class="hud mono" aria-hidden="true"><span data-fly-pct>0</span>%</div>
+  </div>
+</div>
+
+<script>
+  import { initFlythrough } from '../../lab/flythrough';
+  document.querySelectorAll<HTMLElement>('[data-fly]').forEach(initFlythrough);
+</script>
+
+<style>
+  .fly { position: relative; height: 520vh; }
+  .stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--xray) 18%, transparent), transparent 60%),
+      var(--bg);
+  }
+  .scene {
+    position: absolute;
+    inset: 0;
+    perspective: 900px;
+    perspective-origin: 50% 0%;
+  }
+  .track {
+    position: absolute;
+    left: 50%;
+    top: 30vh;
+    width: min(64vw, 720px);
+    display: grid;
+    gap: 4vh;
+    transform-style: preserve-3d;
+    transform-origin: 50% 0%;
+    translate: -50% 0;
+    will-change: transform;
+  }
+  .panel {
+    --tone: var(--accent);
+    display: grid;
+    gap: 0.5rem;
+    min-height: 62vh;
+    align-content: start;
+    padding: clamp(1.25rem, 3vw, 2.5rem);
+    border: 1px solid color-mix(in srgb, var(--tone) 55%, transparent);
+    border-radius: 18px;
+    background:
+      linear-gradient(160deg, color-mix(in srgb, var(--tone) 28%, transparent), transparent 55%),
+      var(--surface);
+    box-shadow: 0 0 80px -20px color-mix(in srgb, var(--tone) 60%, transparent);
+  }
+  .tone-xray { --tone: var(--xray); }
+  .tone-tertiary { --tone: var(--tertiary); }
+  .tag { font-size: 0.75rem; color: var(--tone); text-transform: uppercase; letter-spacing: 0.05em; }
+  .panel h3 { font-size: clamp(2rem, 6vw, 4.5rem); line-height: 1; letter-spacing: -0.03em; }
+  .panel p { max-width: 30ch; color: var(--muted); font-size: var(--step-1); }
+  .mock { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-top: 1.5rem; }
+  .mock span { aspect-ratio: 4 / 3; border-radius: 10px; background: color-mix(in srgb, var(--tone) 14%, var(--surface-2)); border: 1px solid var(--line); }
+  .hud { position: absolute; right: 1.25rem; bottom: 1.25rem; font-size: 0.8rem; color: var(--muted); }
+</style>

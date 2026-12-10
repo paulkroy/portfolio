@@ -190,6 +190,38 @@ return KEYS.every((key) => {
 },
 "triggers": { "crons": ["*/10 * * * *"] }`,
   },
+  'lab-index': {
+    title: 'Ten demos, one data file',
+    body: [
+      'Every effect is an entry in src/data/lab.ts: title, how it works, tech and a link to a live site that uses it. The index and all ten pages are generated from that list at build time.',
+      'Each demo is its own Astro component with a small TypeScript module, so a page only loads the code for its own effect. three.js never ships to the pages that do not use it.',
+    ],
+    file: 'src/pages/lab/[slug].astro',
+    lang: 'astro',
+    code: `export function getStaticPaths() {
+  return lab.map((effect, i) => ({
+    params: { slug: effect.slug },
+    props: { effect, n: i + 1, prev: lab[i - 1], next: lab[i + 1] },
+  }));
+}
+const Demo = demos[effect.slug];`,
+  },
+  'lab-demo': {
+    title: 'Demos that pause off screen',
+    body: [
+      'Every animated demo runs through one helper that starts a requestAnimationFrame loop when the demo scrolls into view and stops it when it leaves, so nothing burns battery in the background.',
+      'With prefers-reduced-motion on, idle animation stops. The demos still follow your scroll and pointer, because you are the one moving them.',
+    ],
+    file: 'src/lab/util.ts',
+    lang: 'ts',
+    code: `export function loop(el: Element, tick: (dt: number, time: number) => void) {
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    cancelAnimationFrame(raf);
+    if (visible) raf = requestAnimationFrame(frame);
+  }).observe(el);
+}`,
+  },
   'xray-toggle': {
     title: 'This X-ray mode',
     body: [

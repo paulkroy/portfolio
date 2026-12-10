@@ -1,0 +1,21 @@
+<div class="particles" data-particles>
+  <div class="stage">
+    <canvas aria-label="A 3D knot made of 150,000 particles that breaks apart as you scroll."></canvas>
+    <div class="labels mono" aria-hidden="true">
+      <span>150,000 particles</span>
+      <span><span data-p-pct>0</span>% apart</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { initParticles } from '../../lab/particles';
+  document.querySelectorAll<HTMLElement>('[data-particles]').forEach(initParticles);
+</script>
+
+<style>
+  .particles { position: relative; height: 320vh; }
+  .stage { position: sticky; top: 0; height: 100vh; overflow: hidden; background: radial-gradient(circle at 50% 50%, var(--surface), var(--bg) 70%); }
+  canvas { display: block; width: 100%; height: 100%; }
+  .labels { position: absolute; inset: auto 1.25rem 1.25rem; display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); }
+</style>

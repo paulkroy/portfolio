@@ -1,0 +1,65 @@
+---
+import { projectThumbs } from './projectThumbs';
+const thumbs = await projectThumbs(640);
+---
+
+<div class="cyl" data-cyl tabindex="0" role="region" aria-label="Client projects on a rotating cylinder. Use the left and right arrow keys to spin it.">
+  <div class="scene">
+    <div class="drum">
+      {thumbs.map((t, i) => (
+        <a class="card" href={`/work/${t.slug}`} style={`--i:${i}`} draggable="false">
+          <img src={t.src} alt="" loading="lazy" decoding="async" draggable="false" />
+          <span class="meta"><strong>{t.name}</strong><span class="mono">{t.industry}</span></span>
+        </a>
+      ))}
+    </div>
+  </div>
+  <p class="hint mono" aria-hidden="true">← drag →</p>
+</div>
+
+<script>
+  import { initCylinder } from '../../lab/cylinder';
+  document.querySelectorAll<HTMLElement>('[data-cyl]').forEach(initCylinder);
+</script>
+
+<style>
+  .cyl {
+    position: relative;
+    height: min(82vh, 760px);
+    overflow: hidden;
+    border-block: 1px solid var(--line);
+    cursor: grab;
+    touch-action: pan-y;
+    user-select: none;
+  }
+  .cyl:active { cursor: grabbing; }
+  .cyl:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .scene { position: absolute; inset: 0; perspective: 1400px; perspective-origin: 50% 45%; }
+  .drum {
+    --card: clamp(220px, 30vw, 380px);
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: var(--card);
+    aspect-ratio: 4 / 3;
+    translate: -50% -50%;
+    transform-style: preserve-3d;
+  }
+  .card {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-rows: 1fr auto;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    text-decoration: none;
+    backface-visibility: hidden;
+    transform: rotateY(calc(var(--i) * var(--step))) translateZ(var(--radius-3d));
+  }
+  .card img { width: 100%; height: 100%; object-fit: cover; object-position: top; pointer-events: none; }
+  .meta { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.6rem 0.8rem; font-size: 0.85rem; }
+  .meta span { color: var(--muted); font-size: 0.7rem; text-align: right; }
+  .hint { position: absolute; left: 50%; bottom: 1rem; translate: -50% 0; font-size: 0.75rem; color: var(--muted); }
+</style>
