@@ -54,6 +54,7 @@ Rules:
 - Animate with requestAnimationFrame. Read canvas.width and canvas.height every frame; they are in device pixels, so scale pointer coordinates by devicePixelRatio.
 - No network requests, imports, external libraries, images, fonts, eval, storage or alert. Everything is drawn in code.
 - Keep it smooth on a laptop: at most a few thousand particles, no per-pixel work on the CPU for full-screen canvases (use a shader for that).
+- Pixel-art and ASCII styles are welcome: render the scene to a coarse grid of cells, then draw each cell as a block or a character (from a brightness ramp such as ' .:-=+*#%@') in its colour. Keep the grid under about 15,000 cells.
 - Under 250 lines. Readable names, a short comment at the top with the title.
 When you are given the current sketch and a revised brief, edit that sketch: keep what the brief says to keep.`;
 

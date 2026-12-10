@@ -184,13 +184,135 @@ function frame(ms) {
 }
 requestAnimationFrame(frame);`;
 
+
+const asciiSeasons = String.raw`// Lakeside seasons: a tree, a swing and a lake drawn in coloured ASCII, turning summer to autumn to winter
+const ctx = canvas.getContext('2d');
+const RAMP = ' .,:;-=+*%#@';
+const SEASON_SECONDS = 9;
+const seasons = [
+  { sky: [[120, 190, 235], [205, 232, 245]], leaf: [[52, 140, 60], [120, 190, 70]], grass: [[70, 150, 60], [150, 200, 80]], lake: [40, 120, 170], fall: null },
+  { sky: [[235, 150, 90], [250, 210, 150]], leaf: [[200, 80, 30], [245, 170, 50]], grass: [[190, 150, 50], [230, 200, 90]], lake: [50, 90, 130], fall: 'leaf' },
+  { sky: [[110, 130, 160], [200, 210, 225]], leaf: [[200, 210, 225], [245, 248, 252]], grass: [[215, 225, 235], [250, 252, 255]], lake: [70, 100, 130], fall: 'snow' },
+];
+
+function hash(x, y) {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+function noise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const mix = (a, b, k) => a + (b - a) * k;
+const mixC = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
+const smooth = (k) => k * k * (3 - 2 * k);
+
+let cell = 10, cols = 0, rows = 0, particles = [];
+function layout() {
+  const dpr = devicePixelRatio || 1;
+  cell = Math.max(7, Math.round(Math.min(canvas.width, canvas.height) / 70)) ;
+  cols = Math.ceil(canvas.width / cell);
+  rows = Math.ceil(canvas.height / cell);
+  ctx.font = '600 ' + Math.round(cell * 1.05) + 'px ui-monospace, Menlo, Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  particles = Array.from({ length: 140 }, () => ({ x: Math.random(), y: Math.random(), s: 0.4 + Math.random() * 0.8, p: Math.random() * 6.28 }));
+}
+onResize(layout);
+layout();
+
+function sceneColor(u, v, t, S) {
+  const sway = Math.sin(t * 0.9) * 0.012;
+  // Canopy: a noisy blob across the top
+  const cx = (u - 0.62) / 0.55, cy = (v - 0.08) / 0.32;
+  const blob = cx * cx + cy * cy + (noise(u * 9 + sway * 20, v * 9) - 0.5) * 0.9;
+  // Trunk on the right, leaning slightly
+  const trunkX = 0.83 - (v - 0.8) * 0.06;
+  const inTrunk = v > 0.12 && v < 0.82 && Math.abs(u - trunkX) < 0.022 + (v - 0.12) * 0.02;
+  // Swing ropes hang from the branch and swing gently
+  const swing = Math.sin(t * 1.3) * 0.035 * ((v - 0.28) / 0.34);
+  const ropeL = 0.47 + swing, ropeR = 0.55 + swing;
+  const onRope = v > 0.28 && v < 0.62 && (Math.abs(u - ropeL) < 0.006 || Math.abs(u - ropeR) < 0.006);
+  const onSeat = Math.abs(v - 0.62) < 0.008 && u > ropeL - 0.01 && u < ropeR + 0.01;
+
+  if (inTrunk) return [mixC([95, 62, 40], [140, 95, 60], noise(u * 40, v * 6)), 0.7];
+  if (blob < 1) {
+    const shade = noise(u * 22, v * 22 + t * 0.2);
+    const sun = 0.5 + 0.5 * Math.sin(u * 30 + t * 1.5) * Math.sin(v * 25 - t);
+    return [mixC(S.leaf[0], S.leaf[1], shade * 0.7 + sun * 0.3), 0.55 + shade * 0.45];
+  }
+  if (onRope) return [[120, 95, 70], 0.6];
+  if (onSeat) return [[150, 105, 60], 0.9];
+  if (v < 0.55) {
+    const k = v / 0.55;
+    const cloud = noise(u * 4 + t * 0.03, v * 8) > 0.72 ? 0.25 : 0;
+    return [mixC(S.sky[0], S.sky[1], k), 0.45 + k * 0.2 + cloud];
+  }
+  if (v < 0.7) {
+    const ripple = 0.5 + 0.5 * Math.sin(u * 60 + t * 2 + Math.sin(v * 80) * 2);
+    const glint = ripple > 0.94 ? 0.35 : 0;
+    return [mixC(S.lake, [230, 240, 250], glint), 0.35 + ripple * 0.25 + glint];
+  }
+  const blade = noise(u * 70 + Math.sin(t + v * 10) * 0.6, v * 18);
+  return [mixC(S.grass[0], S.grass[1], blade), 0.45 + blade * 0.5];
+}
+
+let lastDraw = 0;
+function frame(ms) {
+  requestAnimationFrame(frame);
+  if (ms - lastDraw < 33) return;
+  lastDraw = ms;
+  const t = ms / 1000;
+  const phase = (t / SEASON_SECONDS) % seasons.length;
+  const i = Math.floor(phase), k = smooth(Math.min(1, Math.max(0, (phase - i - 0.75) / 0.25)));
+  const A = seasons[i], B = seasons[(i + 1) % seasons.length];
+  const S = {
+    sky: [mixC(A.sky[0], B.sky[0], k), mixC(A.sky[1], B.sky[1], k)],
+    leaf: [mixC(A.leaf[0], B.leaf[0], k), mixC(A.leaf[1], B.leaf[1], k)],
+    grass: [mixC(A.grass[0], B.grass[0], k), mixC(A.grass[1], B.grass[1], k)],
+    lake: mixC(A.lake, B.lake, k),
+  };
+
+  ctx.fillStyle = '#07090b';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const [c, b] = sceneColor((x + 0.5) / cols, (y + 0.5) / rows, t, S);
+      const ch = RAMP[Math.min(RAMP.length - 1, Math.max(1, Math.round(b * (RAMP.length - 1))))];
+      // Each cell is a dim tile of its colour with a bright character on top
+      ctx.fillStyle = 'rgb(' + (c[0] * 0.42 | 0) + ',' + (c[1] * 0.42 | 0) + ',' + (c[2] * 0.42 | 0) + ')';
+      ctx.fillRect(x * cell, y * cell, cell, cell);
+      ctx.fillStyle = 'rgb(' + Math.min(255, c[0] * 1.15 | 0) + ',' + Math.min(255, c[1] * 1.15 | 0) + ',' + Math.min(255, c[2] * 1.15 | 0) + ')';
+      ctx.fillText(ch, x * cell + cell / 2, y * cell + cell / 2);
+    }
+  }
+
+  // Falling leaves in autumn, snow in winter
+  const fall = A.fall;
+  if (fall) {
+    for (const p of particles) {
+      p.y += 0.0025 * p.s;
+      p.x += Math.sin(t * 1.5 + p.p) * 0.0012 + (fall === 'leaf' ? 0.0008 : 0);
+      if (p.y > 1) { p.y = 0; p.x = Math.random(); }
+      if (p.x > 1) p.x = 0;
+      ctx.fillStyle = fall === 'leaf' ? (p.p > 3 ? '#f0a040' : '#d0602a') : '#ffffff';
+      ctx.fillText(fall === 'leaf' ? '%' : '*', p.x * canvas.width, p.y * canvas.height);
+    }
+  }
+}
+requestAnimationFrame(frame);`;
+
 export const presets: Preset[] = [
+  { title: 'Lakeside seasons', idea: 'A tree with a swing by a lake, drawn in coloured ASCII characters, drifting from summer to autumn to winter', code: asciiSeasons },
   { title: 'Aurora', idea: 'Northern lights: green, blue and gold curtains of light shimmering over a starry sky', code: aurora },
   { title: 'Amber drift', idea: 'Thousands of amber particles drifting through a slowly turning flow field, leaving soft trails', code: flowField },
   { title: 'Ripple bloom', idea: 'Glowing neon rings that bloom across a dark pond, and wherever I click', code: rippleBloom },
 ];
 
 export const ideaSuggestions = [
+  'A cosy cabin in falling snow, drawn in coloured ASCII characters',
   'Ink drops blooming in water, indigo and coral',
   'A slow-breathing grid of dots that ripples away from my cursor',
   'Liquid chrome blobs merging and splitting under studio light',
