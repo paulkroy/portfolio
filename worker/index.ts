@@ -7,9 +7,11 @@
 // - GET /api/status returns uptime and response-time stats for the status board.
 // - POST /api/chat answers visitor questions with an open model (see chat.ts).
 // - POST /api/contact emails contact-form messages to Paul (see contact.ts).
+// - POST /api/studio streams a generative artwork from two Claude agents (see studio.ts).
 
 import { handleChat } from './chat';
 import { handleContact } from './contact';
+import { handleStudio } from './studio';
 
 interface Env {
   ASSETS: Fetcher;
@@ -19,6 +21,11 @@ interface Env {
   CHAT_LIMIT_SITE: RateLimit;
   CONTACT_LIMIT_IP: RateLimit;
   EMAIL: SendEmail;
+  STUDIO_LIMIT_IP: RateLimit;
+  STUDIO_LIMIT_SITE: RateLimit;
+  /** Secret, set with `npx wrangler secret put ANTHROPIC_API_KEY`. The studio is offline without it. */
+  ANTHROPIC_API_KEY?: string;
+  STUDIO_DAILY_CAP?: string;
 }
 
 interface Site {
@@ -193,6 +200,11 @@ export default {
     if (url.pathname === '/api/chat') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
       return handleChat(request, env);
+    }
+
+    if (url.pathname === '/api/studio') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      return handleStudio(request, env);
     }
 
     if (url.pathname === '/api/contact') {
