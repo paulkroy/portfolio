@@ -3,7 +3,6 @@ import Base from '../layouts/Base.astro';
 import { site } from '../data/site';
 
 const links = [
-  { label: 'Résumé', value: 'Download PDF', href: site.resume },
   { label: 'GitHub', value: 'github.com/paulkroy', href: site.github },
   { label: 'LinkedIn', value: 'linkedin.com/in/paul-r-13b115239', href: site.linkedin },
 ];
@@ -54,6 +53,7 @@ const links = [
       <div class="aside">
         <p class="muted">Prefer email?</p>
         <a class="email" href={`mailto:${site.email}`}>{site.email}</a>
+        <a class="btn resume" href={site.resume} download>Download my résumé (PDF)</a>
         <dl class="links mono">
       {links.map((l) => (
         <div>
@@ -165,6 +165,7 @@ const links = [
   .status[data-state='error'] { color: var(--accent); }
   .aside { display: grid; gap: 0.75rem; align-content: start; }
   .aside .email { font-size: clamp(1.2rem, 0.9rem + 1.2vw, 1.9rem); }
+  .aside .resume { justify-self: start; margin-top: 0.5rem; }
   .links {
     width: min(100%, 520px);
     margin-top: 1rem;
