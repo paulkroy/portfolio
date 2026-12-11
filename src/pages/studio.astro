@@ -302,13 +302,16 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
             code += data.delta;
             setCode(code, true);
           } else if (event === 'done') {
-            const piece = { title: titleFrom(data.brief, 'Untitled'), idea, brief: data.brief, code: data.code };
+            // An automatic fix repairs the piece on stage, so it keeps that piece's title, idea and brief
+            const piece = autoFix
+              ? { title: current.title, idea: current.idea, brief: current.brief, code: data.code }
+              : { title: titleFrom(data.brief, 'Untitled'), idea, brief: data.brief, code: data.code };
             generated = true;
             // Up to two automatic fixes per new idea; after that the error is left to the visitor
             const left = autoFix ? pendingFixes : 2;
             play(piece);
             autoFixes = left;
-            await remember(piece);
+            await remember(piece, autoFix);
             finished = true;
           } else if (event === 'error') {
             throw new Error(data.message);
@@ -339,11 +342,13 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
   function loadHistory(): Saved[] {
     try { return JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]'); } catch { return []; }
   }
-  async function remember(piece: Piece) {
+  async function remember(piece: Piece, replaceLatest = false) {
     // Give the sketch a moment to draw before taking the thumbnail.
     await new Promise((r) => setTimeout(r, 1200));
     const thumb = await snapshot('image/jpeg', 240);
-    const list = [{ ...piece, thumb }, ...loadHistory()].slice(0, 8);
+    // A fixed piece takes the place of the broken one it repairs, instead of adding a second entry
+    const previous = loadHistory().slice(replaceLatest ? 1 : 0);
+    const list = [{ ...piece, thumb }, ...previous].slice(0, 8);
     try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list)); } catch {}
     renderHistory();
   }
