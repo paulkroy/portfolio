@@ -25,8 +25,9 @@ const MODEL = 'claude-opus-5-5';
 const DEFAULT_DAILY_CAP = 100;
 const MAX_IDEA_CHARS = 400;
 const MAX_CODE_CHARS = 24_000;
-// Room for the coder's thinking plus a sketch of up to ~260 lines (Opus 5.5 can write up to 128K).
-const CODER_MAX_TOKENS = 64_000;
+// A hard ceiling on what one piece can cost: brief thinking plus a sketch of up to ~180 lines
+// fits in well under half of this.
+const CODER_MAX_TOKENS = 16_000;
 // A base64 PNG/JPEG snapshot of the current frame, for the director to look at when refining.
 const MAX_SNAPSHOT_CHARS = 1_500_000;
 
@@ -88,7 +89,8 @@ Performance (render() must stay under about 20 ms for 30,000 dots):
 Rules:
 - Reply with Python only. No markdown fences, no commentary before or after.
 - Import only numpy, studio and the Python standard library (math, random and similar). No files, network, input() or print-based output: the grid is the only output.
-- Under 260 lines. Readable names, a docstring at the top with the title, short comments for each layer.
+- Keep it short: 100 to 180 lines. Let the effects kit do the heavy lifting (glow, god_rays, reflect, glitter, shadow, Particles) instead of writing your own versions. Readable names, a docstring at the top with the title, short comments for each layer.
+- Decide quickly and write the code; there is no need to plan every detail before you start.
 When you are given the current sketch and a revised brief, edit that sketch: keep what the brief says to keep.`;
 
 interface StudioRequest {
@@ -184,7 +186,7 @@ export async function handleStudio(request: Request, env: StudioEnv): Promise<Re
       await send('stage', { agent: 'director' });
       const director = client.beta.messages.stream({
         model: MODEL,
-        max_tokens: 4000,
+        max_tokens: 3000,
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
         output_config: { effort: 'low' },
@@ -201,30 +203,22 @@ export async function handleStudio(request: Request, env: StudioEnv): Promise<Re
       const coderText = body.code
         ? `Current sketch:\n${body.code}\n\nRevised brief:\n${brief}`
         : `Brief:\n${brief}`;
-      // The model thinks before it writes, and that thinking counts towards max_tokens too. A rich
-      // scene at high effort can think for a long time, so the budget is generous, and if it still
-      // runs out the coder tries once more at a lower effort, which thinks less and writes tighter code.
-      const writeSketch = async (effort: 'high' | 'medium') => {
-        const coder = client.beta.messages.stream({
-          model: MODEL,
-          max_tokens: CODER_MAX_TOKENS,
-          betas: ['server-side-fallback-2026-07-01'],
-          fallbacks: 'default',
-          output_config: { effort },
-          system: CODER_PROMPT,
-          messages: [{ role: 'user', content: coderText }],
-        });
-        coder.on('text', (delta) => void send('code', { delta }));
-        return coder.finalMessage();
-      };
-      let coderMsg = await writeSketch('high');
-      if (coderMsg.stop_reason === 'max_tokens') {
-        console.warn('studio coder hit max_tokens at high effort; retrying at medium', coderMsg.usage);
-        await send('stage', { agent: 'coder', retry: true });
-        coderMsg = await writeSketch('medium');
-      }
+      // Cost: the model thinks before it writes, and thinking is billed as output. At low effort it
+      // plans briefly and leans on the effects kit, so a piece is a few thousand output tokens.
+      const coder = client.beta.messages.stream({
+        model: MODEL,
+        max_tokens: CODER_MAX_TOKENS,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        output_config: { effort: 'low' },
+        system: CODER_PROMPT,
+        messages: [{ role: 'user', content: coderText }],
+      });
+      coder.on('text', (delta) => void send('code', { delta }));
+      const coderMsg = await coder.finalMessage();
+      console.log('studio usage', JSON.stringify({ director: directorMsg.usage, coder: coderMsg.usage }));
       if (coderMsg.stop_reason === 'refusal') throw new Error('The coder turned that idea down. Try a different one.');
-      if (coderMsg.stop_reason === 'max_tokens') throw new Error('The sketch ran too long. Try a simpler idea.');
+      if (coderMsg.stop_reason === 'max_tokens') throw new Error('That sketch came out too long to finish. Please try again.');
       const code = cleanCode(coderMsg.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''));
 
       await send('done', { brief, code });

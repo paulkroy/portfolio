@@ -274,12 +274,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
           if (event === 'stage') {
             setAgent(data.agent);
             if (data.agent === 'coder') {
-              if (data.retry) {
-                // The first draft ran out of room; the coder starts again with a tighter sketch
-                code = '';
-                setCode(code, true);
-              }
-              showStatus(data.retry ? 'That one ran long, so the coder is writing a tighter version…' : 'The creative coder is writing the sketch…');
+              showStatus('The creative coder is writing the sketch…');
             }
           } else if (event === 'brief') {
             brief += data.delta;
