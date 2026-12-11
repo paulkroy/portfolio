@@ -96,6 +96,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
 
 <script>
   import { presets } from '../data/studio-presets';
+  import { STUDIO_RUNTIME } from '../data/studio-runtime';
 
   interface Piece {
     title: string;
@@ -173,33 +174,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
     return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
 <style>html,body{margin:0;height:100%;overflow:hidden;background:#0b0d0f}canvas{display:block;width:100vw;height:100vh;touch-action:none}</style>
-</head><body><canvas id="c"></canvas><script>
-const canvas = document.getElementById('c');
-const pointer = { x: null, y: null, down: false };
-const resizeFns = [];
-function onResize(fn) { resizeFns.push(fn); }
-function fit() {
-  const dpr = Math.min(devicePixelRatio || 1, 2);
-  const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
-  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; resizeFns.forEach((f) => { try { f(w, h); } catch (e) { report(e); } }); }
-}
-fit(); addEventListener('resize', fit);
-addEventListener('pointermove', (e) => { pointer.x = e.clientX; pointer.y = e.clientY; });
-addEventListener('pointerdown', (e) => { pointer.down = true; pointer.x = e.clientX; pointer.y = e.clientY; });
-addEventListener('pointerup', () => { pointer.down = false; });
-addEventListener('pointerleave', () => { pointer.down = false; });
-function report(e) { parent.postMessage({ studio: 'error', message: String(e && e.message || e) }, '*'); }
-addEventListener('error', (e) => report(e.error || e.message));
-addEventListener('message', (e) => {
-  if (!e.data || e.data.studio !== 'snapshot') return;
-  const max = e.data.max || 1024, scale = Math.min(1, max / canvas.width);
-  const out = document.createElement('canvas');
-  out.width = Math.round(canvas.width * scale); out.height = Math.round(canvas.height * scale);
-  const o = out.getContext('2d'); o.fillStyle = '#0b0d0f'; o.fillRect(0, 0, out.width, out.height);
-  try { o.drawImage(canvas, 0, 0, out.width, out.height); } catch (err) {}
-  parent.postMessage({ studio: 'snapshot', id: e.data.id, url: out.toDataURL(e.data.type || 'image/jpeg', 0.88) }, '*');
-});
-<\/script><script>
+</head><body><canvas id="c"></canvas><script>${STUDIO_RUNTIME}<\/script><script>
 try {
 ${safe}
 } catch (e) { report(e); }
