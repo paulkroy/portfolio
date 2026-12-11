@@ -1,6 +1,6 @@
 ---
 import { projectThumbs } from './projectThumbs';
-const thumbs = await projectThumbs(512);
+const thumbs = await projectThumbs(1024);
 ---
 
 <div class="tunnel" data-tunnel data-images={JSON.stringify(thumbs.map((t) => t.src))}>
