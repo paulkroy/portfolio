@@ -23,6 +23,16 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
           <iframe id="stage" title="Generated artwork" sandbox="allow-scripts"></iframe>
           <div class="stage-status mono" id="stage-status" hidden></div>
         </div>
+        <!-- Progress of a new piece: brief, planning, code, first frame (and any automatic fix) -->
+        <div class="progress" id="progress" hidden>
+          <div class="progress-track" id="progress-bar" role="progressbar" aria-label="Creating your piece" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+          <div class="progress-meta mono">
+            <span id="progress-label" aria-live="polite"></span>
+            <span id="progress-time"></span>
+          </div>
+        </div>
         <div class="toolbar">
           <span class="piece-title" id="piece-title"></span>
           <div class="tools">
@@ -169,6 +179,90 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
   let pendingFixes = 0; // fixes left after the one in flight
   let busy = false;
 
+  // Progress bar for a new piece. Each step fills its own slice of the bar: the director's brief,
+  // the coder planning (thinking, no code yet), the code streaming in, then Python starting and
+  // drawing the first frame. The planning steps have no measurable end, so they ease towards the
+  // end of their slice over time; the code step follows the code as it arrives.
+  type Step = 'director' | 'thinking' | 'code' | 'starting';
+  const SLICES: Record<Step, [number, number, number]> = {
+    // [start, end, seconds to most of the way there]
+    director: [0, 0.12, 12],
+    thinking: [0.12, 0.45, 45],
+    code: [0.45, 0.85, 0],
+    starting: [0.85, 0.98, 6],
+  };
+  const EXPECTED_CODE_CHARS = 7000; // a 150-line sketch, roughly
+  const progressEl = $<HTMLElement>('progress');
+  const progressBar = $<HTMLElement>('progress-bar');
+  const progressFill = $<HTMLElement>('progress-fill');
+  const progressLabel = $<HTMLElement>('progress-label');
+  const progressTime = $<HTMLElement>('progress-time');
+  const prog = { active: false, startedAt: 0, step: 'director' as Step, stepAt: 0, chars: 0, lo: 0, value: 0, fix: '', timer: 0 };
+
+  function progressStart(fix = '') {
+    if (fix && prog.active) {
+      // A fix fills what is left of the bar, so it never goes backwards
+      prog.lo = prog.value;
+    } else {
+      prog.startedAt = performance.now();
+      prog.lo = 0;
+      prog.value = 0;
+    }
+    prog.fix = fix;
+    prog.active = true;
+    progressEl.hidden = false;
+    progressEl.removeAttribute('data-done');
+    progressStep('director');
+    clearInterval(prog.timer);
+    prog.timer = window.setInterval(progressTick, 250);
+  }
+  function progressStep(step: Step) {
+    if (!prog.active) return;
+    prog.step = step;
+    prog.stepAt = performance.now();
+    if (step === 'thinking' || step === 'code') prog.chars = 0;
+    progressTick();
+  }
+  function progressCode(chars: number) {
+    if (!prog.active) return;
+    if (prog.step !== 'code') progressStep('code');
+    prog.chars = chars;
+    progressTick();
+  }
+  function progressTick() {
+    if (!prog.active) return;
+    const [a, b, tau] = SLICES[prog.step];
+    const secs = (performance.now() - prog.stepAt) / 1000;
+    const within = prog.step === 'code' ? Math.min(1, prog.chars / EXPECTED_CODE_CHARS) : 1 - Math.exp(-secs / tau);
+    const f = a + (b - a) * within;
+    prog.value = Math.max(prog.value, prog.lo + (1 - prog.lo) * f);
+    const pct = Math.round(prog.value * 100);
+    progressFill.style.transform = `scaleX(${prog.value})`;
+    progressBar.setAttribute('aria-valuenow', String(pct));
+    const lines = prog.chars ? codeEl.textContent?.split('\n').length ?? 0 : 0;
+    const label = {
+      director: 'The art director is writing the brief',
+      thinking: 'The creative coder is planning the sketch',
+      code: `The creative coder is writing Python${lines > 1 ? ` · ${lines} lines` : ''}`,
+      starting: 'Starting Python and drawing the first frame',
+    }[prog.step];
+    progressLabel.textContent = prog.fix ? `${prog.fix} · ${label.charAt(0).toLowerCase()}${label.slice(1)}` : label;
+    const total = Math.floor((performance.now() - prog.startedAt) / 1000);
+    progressTime.textContent = `${pct}% · ${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')} · usually 2 to 3 min`;
+  }
+  function progressEnd(ok: boolean) {
+    if (!prog.active) return;
+    prog.active = false;
+    clearInterval(prog.timer);
+    if (!ok) { progressEl.hidden = true; return; }
+    prog.value = 1;
+    progressFill.style.transform = 'scaleX(1)';
+    progressBar.setAttribute('aria-valuenow', '100');
+    progressLabel.textContent = 'Done';
+    progressEl.setAttribute('data-done', '');
+    setTimeout(() => { if (!prog.active) progressEl.hidden = true; }, 1200);
+  }
+
   function play(piece: Piece) {
     autoFixes = 0;
     current = piece;
@@ -212,6 +306,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
     if (e.source !== frame.contentWindow) return;
     // Loading progress from Python (Pyodide and numpy load once, then the browser caches them)
     if (e.data?.studio === 'status' && !busy) { showStatus(String(e.data.text).slice(0, 120)); return; }
+    if (e.data?.studio === 'running') { if (!busy) progressEnd(true); return; }
     if (e.data?.studio !== 'error') return;
     const message = String(e.data.message).slice(0, 200);
     // A new piece that crashes gets one automatic fix from the coder, so ideas render without a second click
@@ -222,10 +317,13 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
       const lineNo = Number(message.match(/^line (\d+)/)?.[1] ?? 0);
       const source = lineNo ? (current.code.split('\n')[lineNo - 1] ?? '').trim().slice(0, 160) : '';
       showStatus(`The sketch hit an error (${message}), so the coder is fixing it…`);
+      const fixNo = 2 - pendingFixes;
+      progressStart(`Fixing an error (${fixNo} of 2)`);
       void generate(`Fix this error and keep everything else the same: ${message}${source ? ` (that line is: ${source})` : ''}`, true, true);
       return;
     }
     showStatus(`The sketch hit an error: ${message}`);
+    progressEnd(false);
     if (generated && !busy) {
       ideaInput.value = `Fix this error and keep everything else the same: ${message}`;
       refineBox.checked = true;
@@ -247,6 +345,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
     goBtn.disabled = true;
     goBtn.textContent = 'Working…';
     showError('');
+    if (!autoFix) progressStart();
 
     const body: Record<string, unknown> = { idea };
     if (refine) {
@@ -287,7 +386,9 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
           const data = JSON.parse(raw.match(/^data: (.*)$/m)?.[1] ?? 'null');
           if (event === 'stage') {
             setAgent(data.agent);
+            if (data.agent === 'director') progressStep('director');
             if (data.agent === 'coder') {
+              progressStep('thinking');
               if (data.retry) {
                 // The first draft ran out of room; the coder starts again with a tighter sketch
                 code = '';
@@ -301,6 +402,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
           } else if (event === 'code') {
             code += data.delta;
             setCode(code, true);
+            progressCode(code.length);
           } else if (event === 'done') {
             // An automatic fix repairs the piece on stage, so it keeps that piece's title, idea and brief
             const piece = autoFix
@@ -309,6 +411,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
             generated = true;
             // Up to two automatic fixes per new idea; after that the error is left to the visitor
             const left = autoFix ? pendingFixes : 2;
+            progressStep('starting');
             play(piece);
             autoFixes = left;
             await remember(piece, autoFix);
@@ -324,6 +427,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
       refineBox.checked = true;
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Something went wrong.');
+      progressEnd(false);
       briefEl.textContent = current.brief;
       setCode(current.code);
       showStatus('');
@@ -571,6 +675,53 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
   }
   @media (prefers-reduced-motion: reduce) {
     .agent[data-active] .dot { animation: none; }
+  }
+
+  .progress { margin-top: 0.75rem; }
+  .progress-track {
+    position: relative;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--line);
+  }
+  .progress-fill {
+    position: absolute;
+    inset: 0;
+    transform: scaleX(0);
+    transform-origin: left;
+    border-radius: inherit;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+    transition: transform 0.4s ease-out;
+  }
+  /* A soft shine moving along the fill, so a slow step still looks alive */
+  .progress-fill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
+    background-size: 40% 100%;
+    background-repeat: no-repeat;
+    animation: shine 1.6s linear infinite;
+  }
+  .progress[data-done] .progress-fill::after { animation: none; }
+  @keyframes shine {
+    from { background-position: -40% 0; }
+    to { background-position: 140% 0; }
+  }
+  .progress-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-top: 0.4rem;
+    font-size: var(--step--1);
+    color: var(--muted);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .progress-fill { transition: none; }
+    .progress-fill::after { animation: none; }
   }
   .brief {
     white-space: pre-wrap;
