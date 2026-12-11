@@ -82,7 +82,7 @@ export const lab: LabEffect[] = [
     blurb: 'A product spins and changes sides as the story scrolls past.',
     hint: 'Scroll down. The can turns to face each section.',
     how: [
-      'The can is a three.js cylinder wrapped in a label drawn on a canvas at runtime, with a fixed canvas pinned behind the page.',
+      'The can is one lathed profile (domed base, shoulder, neck and rolled lip) lit by a generated studio environment, so the aluminium has real reflections. The 4K label is drawn on a canvas at runtime with a clearcoat finish.',
       'Each text section sets a target: which side of the screen, how far to turn and the background colour. Scroll progress between sections blends from one target to the next with eased interpolation.',
     ],
     tech: ['three.js', 'CanvasTexture', 'Scroll progress'],
@@ -94,7 +94,7 @@ export const lab: LabEffect[] = [
     blurb: 'Fly down a tunnel lined with project images.',
     hint: 'Scroll or drag to speed up. It keeps cruising on its own.',
     how: [
-      'Image tiles sit on the inside of a cylinder, ring after ring. The camera moves forward, and any ring that passes behind it jumps to the far end, so the tunnel never runs out.',
+      'Big screenshots of my client sites line the inside of a cylinder, laid lengthwise so the text reads level as you fly past. The camera moves forward, and any ring that passes behind it jumps to the far end, so the tunnel never runs out.',
       'Scroll and drag add speed that decays over time. Speed also widens the field of view slightly, which sells the jump to hyperspace.',
     ],
     tech: ['three.js', 'Object pooling', 'Fog'],
@@ -127,13 +127,13 @@ export const lab: LabEffect[] = [
   {
     slug: 'agentic-build',
     title: 'Agentic build',
-    blurb: 'A swarm of agents builds the page in front of you.',
+    blurb: 'A team of Claude cursors builds the page in front of you.',
     hint: 'Press Build. Press it again to watch a fresh build.',
     how: [
-      'A wireframe layout is measured from real HTML blocks. A swarm of particles is assigned to each block, flies to its outline and traces it before the block fades in.',
+      'A wireframe layout is measured from real HTML blocks. A team of Claude cursors is assigned to each block. They fly to its outline and trace it, and then the block fades in.',
       'A log on the side narrates what each agent is doing. It is how I build client sites with AI agents: a fixed framework, with every step checked.',
     ],
-    tech: ['Canvas 2D', 'Steering behaviours', 'TypeScript'],
+    tech: ['Canvas 2D', 'Path2D', 'Steering behaviours'],
     seenOn: { name: 'Sahir Veerancheri', url: 'https://www.instagram.com/sahirveerancheri' },
   },
 ];
