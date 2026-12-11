@@ -1,5 +1,5 @@
 // The Lab: ten web effects rebuilt from scratch for this site.
-// Each one gets its own page at /lab/<slug>, with a link to a live site that does it well.
+// Each one gets its own page at /lab/<slug>.
 
 export interface LabEffect {
   slug: string;
@@ -11,8 +11,6 @@ export interface LabEffect {
   /** How it's built, a few short paragraphs */
   how: string[];
   tech: string[];
-  /** A live site that uses the effect, so visitors can see the real thing */
-  seenOn: { name: string; url: string };
 }
 
 export const lab: LabEffect[] = [
@@ -26,7 +24,6 @@ export const lab: LabEffect[] = [
       'The pointer paints soft dots into a small trail canvas that fades a little every frame. The shader reads that trail, warps it with animated noise and runs it through a smoothstep, so the edge looks wet instead of circular.',
     ],
     tech: ['three.js', 'GLSL', 'Canvas 2D'],
-    seenOn: { name: 'Lando Norris', url: 'https://landonorris.com' },
   },
   {
     slug: '3d-page-flythrough',
@@ -38,7 +35,6 @@ export const lab: LabEffect[] = [
       'Scroll progress moves the whole track toward the viewer with translateZ and tilts it back with rotateX. No canvas, so the text stays crisp and selectable.',
     ],
     tech: ['CSS 3D transforms', 'Scroll progress', 'TypeScript'],
-    seenOn: { name: 'Shopify Editions', url: 'https://www.shopify.com/editions' },
   },
   {
     slug: 'object-click-momentum',
@@ -50,7 +46,6 @@ export const lab: LabEffect[] = [
       'A small hand-written physics loop gives each piece velocity, spin, a pull back toward the centre and sphere-to-sphere collisions. A click casts a ray, finds the piece under the pointer and pushes it and its neighbours away.',
     ],
     tech: ['three.js', 'InstancedMesh', 'Raycasting', 'Custom physics'],
-    seenOn: { name: 'Lusion', url: 'https://lusion.co' },
   },
   {
     slug: 'particle-disintegration',
@@ -62,7 +57,6 @@ export const lab: LabEffect[] = [
       'All the movement happens in the vertex shader. One uniform carries scroll progress, and noise pushes each particle out along its own path, so the CPU never touches the 150,000 positions after setup.',
     ],
     tech: ['three.js', 'GLSL', 'MeshSurfaceSampler'],
-    seenOn: { name: 'igloo inc.', url: 'https://www.igloo.inc' },
   },
   {
     slug: 'genie-scroll',
@@ -74,7 +68,6 @@ export const lab: LabEffect[] = [
       'Because the squeeze runs on a curve per strip, the sides bend like the macOS genie animation instead of shrinking evenly.',
     ],
     tech: ['Canvas 2D', 'Scroll progress', 'Easing curves'],
-    seenOn: { name: 'Synchronized Studio', url: 'https://synchronized.studio' },
   },
   {
     slug: '3d-product-flip',
@@ -86,7 +79,6 @@ export const lab: LabEffect[] = [
       'Each text section sets a target: which side of the screen, how far to turn and the background colour. Scroll progress between sections blends from one target to the next with eased interpolation.',
     ],
     tech: ['three.js', 'CanvasTexture', 'Scroll progress'],
-    seenOn: { name: 'Mana Yerba Mate', url: 'https://manayerbamate.com' },
   },
   {
     slug: 'hyperspace-tunnel',
@@ -98,7 +90,6 @@ export const lab: LabEffect[] = [
       'Scroll and drag add speed that decays over time. Speed also widens the field of view slightly, which sells the jump to hyperspace.',
     ],
     tech: ['three.js', 'Object pooling', 'Fog'],
-    seenOn: { name: 'Outpace Studios', url: 'https://outpacestudios.com' },
   },
   {
     slug: 'clip-path-reveal',
@@ -110,7 +101,6 @@ export const lab: LabEffect[] = [
       'The headline splits around the image so the reveal pushes the words apart.',
     ],
     tech: ['CSS clip-path', 'Scroll progress'],
-    seenOn: { name: 'MetaLab', url: 'https://www.metalab.com' },
   },
   {
     slug: 'cylinder-carousel',
@@ -122,7 +112,6 @@ export const lab: LabEffect[] = [
       'Dragging sets a target angle, and the cylinder eases toward it with inertia. Cards facing away fade out, and the arrow keys step one card at a time.',
     ],
     tech: ['CSS 3D transforms', 'Pointer events', 'Inertia'],
-    seenOn: { name: 'Offbrand', url: 'https://www.offbrand.studio' },
   },
   {
     slug: 'agentic-build',
@@ -134,7 +123,6 @@ export const lab: LabEffect[] = [
       'A log on the side narrates what each agent is doing. It is how I build client sites with AI agents: a fixed framework, with every step checked.',
     ],
     tech: ['Canvas 2D', 'Path2D', 'Steering behaviours'],
-    seenOn: { name: 'Sahir Veerancheri', url: 'https://www.instagram.com/sahirveerancheri' },
   },
 ];
 
