@@ -147,7 +147,7 @@ return KEYS.every((key) => {
     body: [
       'The Worker chains two Claude calls: an art director writes a brief (and, when refining, looks at a snapshot of the current frame), then a creative coder writes the scene in Python and numpy. Both stream to the page as server-sent events.',
       'The Python runs on Pyodide, CPython compiled to WebAssembly, served from this site. It runs in a Web Worker inside an iframe with sandbox="allow-scripts" and a CSP that only allows Pyodide\'s own files, so model-written code cannot touch the site or reach the network, and a runaway loop gets stopped.',
-      'render() returns a colour (and a character) per cell; the page draws the grid at whole device pixels with smoothing off, which keeps it crisp.',
+      'Scenes import a small effects kit written in numpy (studio_fx.py): sunbeams, water reflections, glitter, cast shadows, haze and particle systems. render() returns a colour per cell on a steady 30 fps clock, and the page draws each cell as a glowing round dot, with a bloom pass for the bright ones.',
     ],
     file: 'src/data/studio-runtime.ts',
     lang: 'ts',

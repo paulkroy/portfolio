@@ -15,17 +15,17 @@ export interface Preset {
 export const presets: Preset[] = [
   {
     title: 'Lakeside seasons',
-    idea: 'A tree with a swing by a lake, in coloured ASCII, drifting from summer to autumn to winter, with the scene mirrored in the rippling water',
+    idea: 'A willow with a rope swing by a lake, drifting from summer to autumn to winter: sunbeams through the leaves, glitter on the water, falling leaves and snow',
     code: lakesideSeasons,
   },
   {
     title: 'Moonlit harbour',
-    idea: 'Pixel art of a harbour at night: a striped lighthouse, a pier with a glowing lantern, a small boat and a shimmering moon path on the sea',
+    idea: 'A harbour at night: a striped lighthouse sweeping its beam, a lantern on the pier, a boat at anchor and a glittering moon path on the sea',
     code: moonlitHarbour,
   },
   {
     title: 'Campfire night',
-    idea: 'A campfire crackling in a pine clearing at night, sparks drifting up, its warm light flickering on a tent',
+    idea: 'A campfire crackling in a pine clearing at night: embers swirling up, fireflies, and warm light flickering on a tent',
     code: campfireNight,
   },
 ];
