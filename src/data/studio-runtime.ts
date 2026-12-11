@@ -1,138 +1,261 @@
-// The script that runs before every sketch inside the studio's sandboxed iframe.
-// It gives sketches a full-resolution canvas, pointer state, an error/snapshot bridge to the
-// page, and `shader()`, a small WebGL2 engine for HD fragment-shader scenes.
+// The studio's sandbox page. Every piece is a Python sketch that runs in the browser on Pyodide
+// (CPython compiled to WebAssembly) with numpy, inside:
 //
-// Contract for sketches (the coder agent's prompt in worker/studio.ts describes the same):
-//   canvas, pointer { x, y, down }, onResize(fn), shader(source, options?)
+//   - an <iframe sandbox="allow-scripts"> with an opaque origin: no cookies, storage or access to the site
+//   - a CSP that only allows loading Pyodide's own files from /pyodide/ on this site, and nothing else
+//   - a Web Worker, so a slow or endless loop in the sketch can't freeze the page (it gets stopped)
+//
+// The sketch draws a grid of cells. render() returns an RGB colour per cell and, in ASCII mode, a
+// character per cell. The page draws the grid at whole device pixels with no smoothing, which is
+// what keeps it crisp.
+//
+// Sketch contract (worker/studio.ts tells the coder agent the same):
+//   MODE = "ascii" | "pixel"     CELL = cell size in CSS pixels     RAMP = characters, darkest first
+//   def setup(cols, rows): ...   (optional, runs on start and on resize)
+//   def render(t, cols, rows, mouse) -> rgb  or  (rgb, chars)
+//     rgb: (rows, cols, 3) array of 0-255 values (floats that all fit 0-1 are scaled up);  chars: (rows, cols) indices into RAMP
+//     mouse: (x, y, down) in cell coordinates, or None
 
-export const STUDIO_RUNTIME = String.raw`
+const PRELUDE = String.raw`
+import numpy as np
+
+_ns = {}
+_size = (0, 0)
+
+def _studio_exec(source):
+    code = compile(source, "sketch.py", "exec")
+    _ns.clear()
+    _ns["__name__"] = "__main__"
+    exec(code, _ns)
+    if "render" not in _ns:
+        raise NameError("the sketch must define render(t, cols, rows, mouse)")
+
+def _studio_config():
+    return {
+        "mode": str(_ns.get("MODE", "ascii")),
+        "cell": float(_ns.get("CELL", 10)),
+        "ramp": str(_ns.get("RAMP", " .:-=+*#%@")),
+        "dim": float(_ns.get("BACKGROUND_DIM", 0.38)),
+    }
+
+def _studio_frame(t, cols, rows, mx, my, down):
+    global _size
+    if (cols, rows) != _size:
+        _size = (cols, rows)
+        if "setup" in _ns:
+            _ns["setup"](cols, rows)
+    mouse = (mx, my, bool(down)) if mx >= 0 else None
+    result = _ns["render"](t, cols, rows, mouse)
+    rgb, chars = (result[0], result[1] if len(result) > 1 else None) if isinstance(result, tuple) else (result, None)
+    rgb = np.asarray(rgb)
+    if rgb.dtype.kind == "f" and rgb.size and float(rgb.max()) <= 1.0:
+        rgb = rgb * 255.0  # floats in 0-1
+    rgb = np.ascontiguousarray(np.broadcast_to(np.clip(rgb, 0, 255).astype(np.uint8), (rows, cols, 3)))
+    out = rgb.tobytes()
+    if chars is not None:
+        ch = np.clip(np.asarray(chars), 0, 255).astype(np.uint8)
+        out += np.ascontiguousarray(np.broadcast_to(ch, (rows, cols))).tobytes()
+    return out
+`;
+
+// Runs in the Web Worker.
+const WORKER = String.raw`
+let py = null, frameFn = null;
+function fmt(err) {
+  const text = String((err && err.message) || err);
+  const lines = text.trim().split('\n');
+  let line = null;
+  for (const l of lines) { const m = l.match(/File "sketch\.py", line (\d+)/); if (m) line = m[1]; }
+  const last = lines[lines.length - 1];
+  return (line ? 'line ' + line + ': ' : '') + last;
+}
+self.onmessage = async (e) => {
+  const m = e.data;
+  if (m.type === 'init') {
+    try {
+      importScripts(m.base + 'pyodide.js');
+      py = await loadPyodide({ indexURL: m.base, fullStdLib: false });
+      postMessage({ type: 'status', text: 'Loading numpy…' });
+      await py.loadPackage('numpy', { messageCallback: () => {} });
+      py.runPython(m.prelude);
+      postMessage({ type: 'status', text: 'Running the sketch…' });
+      py.globals.get('_studio_exec')(m.source);
+      const cfg = py.globals.get('_studio_config')();
+      const config = cfg.toJs({ dict_converter: Object.fromEntries });
+      cfg.destroy();
+      frameFn = py.globals.get('_studio_frame');
+      postMessage({ type: 'ready', config });
+    } catch (err) {
+      postMessage({ type: 'error', message: fmt(err) });
+    }
+  } else if (m.type === 'frame' && frameFn) {
+    try {
+      const out = frameFn(m.t, m.cols, m.rows, m.mx, m.my, m.down ? 1 : 0);
+      const bytes = out.toJs();
+      out.destroy();
+      postMessage({ type: 'frame', bytes }, [bytes.buffer]);
+    } catch (err) {
+      postMessage({ type: 'error', message: fmt(err) });
+    }
+  }
+};
+`;
+
+// Runs in the sandboxed page: owns the canvas, the pointer and the frame loop.
+const PAGE = String.raw`
 const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d', { alpha: false });
+const grid = document.createElement('canvas');
+const gctx = grid.getContext('2d');
 const pointer = { x: null, y: null, down: false };
-const resizeFns = [];
-function onResize(fn) { resizeFns.push(fn); }
+let config = null, cellPx = 10, cols = 0, rows = 0, image = null, started = 0, watchdog = 0, dead = false;
+const colorCache = new Map();
+
+function report(message) { parent.postMessage({ studio: 'error', message: String(message) }, '*'); }
+function status(text) { parent.postMessage({ studio: 'status', text }, '*'); }
+
 function fit() {
   const dpr = Math.min(devicePixelRatio || 1, 2);
-  const w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr);
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w; canvas.height = h;
-    resizeFns.forEach((f) => { try { f(w, h); } catch (e) { report(e); } });
-  }
+  canvas.width = Math.round(innerWidth * dpr);
+  canvas.height = Math.round(innerHeight * dpr);
+  if (!config) return;
+  cellPx = Math.max(3, Math.round(config.cell * dpr));
+  cols = Math.ceil(canvas.width / cellPx);
+  rows = Math.ceil(canvas.height / cellPx);
+  while (cols * rows > 24000) { cellPx++; cols = Math.ceil(canvas.width / cellPx); rows = Math.ceil(canvas.height / cellPx); }
+  grid.width = cols; grid.height = rows;
+  image = gctx.createImageData(cols, rows);
+  ctx.font = '600 ' + Math.round(cellPx * 1.08) + 'px ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.imageSmoothingEnabled = false;
 }
-fit(); addEventListener('resize', fit);
+addEventListener('resize', fit);
 addEventListener('pointermove', (e) => { pointer.x = e.clientX; pointer.y = e.clientY; });
 addEventListener('pointerdown', (e) => { pointer.down = true; pointer.x = e.clientX; pointer.y = e.clientY; });
 addEventListener('pointerup', () => { pointer.down = false; });
 addEventListener('pointerleave', () => { pointer.down = false; });
-function report(e) { parent.postMessage({ studio: 'error', message: String((e && e.message) || e) }, '*'); }
-addEventListener('error', (e) => report(e.error || e.message));
+
+function splash(text) {
+  fit();
+  ctx.fillStyle = '#0b0d0f';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const s = Math.round(14 * Math.min(devicePixelRatio || 1, 2));
+  ctx.font = s + 'px ui-monospace, Menlo, Consolas, monospace';
+  ctx.fillStyle = '#8a929b';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+}
+
+function draw(bytes) {
+  const n = cols * rows;
+  if (bytes.length < n * 3) return;
+  const ascii = config.mode !== 'pixel' && bytes.length >= n * 4;
+  const dim = ascii ? config.dim : 1;
+  const d = image.data;
+  for (let i = 0, j = 0; i < n; i++, j += 3) {
+    d[i * 4] = bytes[j] * dim; d[i * 4 + 1] = bytes[j + 1] * dim; d[i * 4 + 2] = bytes[j + 2] * dim; d[i * 4 + 3] = 255;
+  }
+  gctx.putImageData(image, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(grid, 0, 0, cols * cellPx, rows * cellPx);
+  if (!ascii) return;
+  const ramp = config.ramp, last = ramp.length - 1, half = cellPx / 2;
+  for (let y = 0, i = 0; y < rows; y++) {
+    const cy = y * cellPx + half;
+    for (let x = 0; x < cols; x++, i++) {
+      const ch = ramp[Math.min(bytes[n * 3 + i], last)];
+      if (ch === ' ') continue;
+      // Quantise colours a little so the style cache stays small
+      const r = bytes[i * 3] & 0xfc, g = bytes[i * 3 + 1] & 0xfc, b = bytes[i * 3 + 2] & 0xfc;
+      const key = (r << 16) | (g << 8) | b;
+      let style = colorCache.get(key);
+      if (!style) { style = 'rgb(' + r + ',' + g + ',' + b + ')'; if (colorCache.size < 20000) colorCache.set(key, style); }
+      ctx.fillStyle = style;
+      ctx.fillText(ch, x * cellPx + half, cy);
+    }
+  }
+}
+
+const worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: 'text/javascript' })));
+let lastAsk = 0;
+function ask(limitMs) {
+  if (dead) return;
+  const dpr = canvas.width / innerWidth;
+  const mx = pointer.x === null ? -1 : (pointer.x * dpr) / cellPx;
+  const my = pointer.y === null ? -1 : (pointer.y * dpr) / cellPx;
+  lastAsk = performance.now();
+  worker.postMessage({ type: 'frame', t: (lastAsk - started) / 1000, cols, rows, mx, my, down: pointer.down });
+  watchdog = setTimeout(() => {
+    dead = true;
+    worker.terminate();
+    report('Python took more than ' + Math.round(limitMs / 1000) + ' seconds to draw one frame, so it was stopped. Make render() faster (use numpy on whole arrays, not Python loops over every cell).');
+  }, limitMs);
+}
+worker.onmessage = (e) => {
+  const m = e.data;
+  if (m.type === 'status') { splash(m.text); status(m.text); }
+  else if (m.type === 'error') { clearTimeout(watchdog); dead = true; report(m.message); }
+  else if (m.type === 'ready') {
+    clearTimeout(watchdog);
+    config = m.config;
+    fit();
+    status('');
+    started = performance.now();
+    ask(8000);
+  } else if (m.type === 'frame') {
+    clearTimeout(watchdog);
+    draw(m.bytes);
+    // Aim for about 30 frames a second; a slower sketch just runs at its own pace
+    const wait = Math.max(0, 33 - (performance.now() - lastAsk));
+    setTimeout(() => requestAnimationFrame(() => ask(4000)), wait);
+  }
+};
+worker.onerror = (e) => { dead = true; report(e.message || 'The Python worker failed to start'); };
+
 addEventListener('message', (e) => {
   if (!e.data || e.data.studio !== 'snapshot') return;
   const max = e.data.max || 1024, scale = Math.min(1, max / canvas.width);
   const out = document.createElement('canvas');
   out.width = Math.round(canvas.width * scale); out.height = Math.round(canvas.height * scale);
-  const o = out.getContext('2d'); o.fillStyle = '#0b0d0f'; o.fillRect(0, 0, out.width, out.height);
-  try { o.drawImage(canvas, 0, 0, out.width, out.height); } catch (err) {}
-  parent.postMessage({ studio: 'snapshot', id: e.data.id, url: out.toDataURL(e.data.type || 'image/jpeg', 0.9) }, '*');
+  const o = out.getContext('2d');
+  o.imageSmoothingEnabled = scale < 1;
+  o.drawImage(canvas, 0, 0, out.width, out.height);
+  parent.postMessage({ studio: 'snapshot', id: e.data.id, url: out.toDataURL(e.data.type || 'image/jpeg', 0.92) }, '*');
 });
 
-// shader(source, { uniforms }): runs a Shadertoy-style fragment shader full screen.
-// The source defines  void mainImage(out vec4 fragColor, in vec2 fragCoord)  and can use
-// iResolution (vec3), iTime (float), iTimeDelta (float), iFrame (int) and iMouse (vec4: xy =
-// pointer in pixels, z = 1.0 while pressed). Extra uniforms: pass { uniforms: { name: () => value } }
-// with a number or an array of 2 to 4 numbers, and declare them in the source.
-// It renders at full device resolution and lowers the internal resolution only if the frame
-// rate drops, so heavy ray-marched scenes stay smooth. Returns { stop }.
-function shader(source, options) {
-  options = options || {};
-  const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false, alpha: false });
-  if (!gl) throw new Error('WebGL2 is not available in this browser');
-  const extra = options.uniforms || {};
-  const head = '#version 300 es\nprecision highp float;\nprecision highp int;\n' +
-    'uniform vec3 iResolution;\nuniform float iTime;\nuniform float iTimeDelta;\nuniform int iFrame;\nuniform vec4 iMouse;\n' +
-    'out vec4 studioOut;\n';
-  const tail = '\nvoid main() { vec4 c = vec4(0.0, 0.0, 0.0, 1.0); mainImage(c, gl_FragCoord.xy); studioOut = vec4(c.rgb, 1.0); }\n';
-  const vert = '#version 300 es\nin vec2 p;\nvoid main() { gl_Position = vec4(p, 0.0, 1.0); }';
-  function compile(type, src) {
-    const s = gl.createShader(type);
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-      const headLines = head.split('\n').length - 1;
-      const log = (gl.getShaderInfoLog(s) || '').replace(/0:(\d+)/g, (m, n) => 'line ' + Math.max(1, n - headLines));
-      throw new Error('Shader did not compile: ' + log.trim().split('\n').slice(0, 3).join(' | '));
-    }
-    return s;
-  }
-  const prog = gl.createProgram();
-  gl.attachShader(prog, compile(gl.VERTEX_SHADER, vert));
-  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, head + source + tail));
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('Shader did not link: ' + gl.getProgramInfoLog(prog));
-  gl.useProgram(prog);
-
-  const buf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const loc = gl.getAttribLocation(prog, 'p');
-  gl.enableVertexAttribArray(loc);
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  const U = (n) => gl.getUniformLocation(prog, n);
-  const uRes = U('iResolution'), uTime = U('iTime'), uDelta = U('iTimeDelta'), uFrame = U('iFrame'), uMouse = U('iMouse');
-  const extraLocs = Object.keys(extra).map((name) => [U(name), extra[name]]);
-
-  // Offscreen target for adaptive resolution; blitted (with filtering) to the canvas.
-  const fbo = gl.createFramebuffer();
-  const rbo = gl.createRenderbuffer();
-  let tw = 0, th = 0, scale = 1, frame = 0, last = 0, slow = 0, fast = 0, running = true;
-  function target(w, h) {
-    if (w === tw && h === th) return;
-    tw = w; th = h;
-    gl.bindRenderbuffer(gl.RENDERBUFFER, rbo);
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, w, h);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rbo);
-  }
-  const start = performance.now();
-  function draw(now) {
-    if (!running) return;
-    requestAnimationFrame(draw);
-    const dt = last ? (now - last) / 1000 : 1 / 60;
-    last = now;
-    // Adapt: drop resolution after sustained slow frames, raise it again when there is headroom.
-    if (frame > 10) {
-      if (dt > 1 / 40) { slow++; fast = 0; } else if (dt < 1 / 58) { fast++; slow = 0; }
-      if (slow > 12 && scale > 0.4) { scale = Math.max(0.4, scale * 0.85); slow = 0; }
-      if (fast > 90 && scale < 1) { scale = Math.min(1, scale * 1.1); fast = 0; }
-    }
-    const W = canvas.width, H = canvas.height;
-    const w = Math.max(1, Math.round(W * scale)), h = Math.max(1, Math.round(H * scale));
-    const direct = scale === 1;
-    if (!direct) target(w, h);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, direct ? null : fbo);
-    gl.viewport(0, 0, w, h);
-    const dpr = W / innerWidth;
-    const mx = pointer.x === null ? w / 2 : pointer.x * dpr * scale;
-    const my = pointer.y === null ? h / 2 : h - pointer.y * dpr * scale;
-    gl.uniform3f(uRes, w, h, 1);
-    gl.uniform1f(uTime, (now - start) / 1000);
-    gl.uniform1f(uDelta, dt);
-    gl.uniform1i(uFrame, frame++);
-    gl.uniform4f(uMouse, mx, my, pointer.down ? 1 : 0, pointer.x === null ? 0 : 1);
-    for (const [l, get] of extraLocs) {
-      const v = typeof get === 'function' ? get() : get;
-      if (typeof v === 'number') gl.uniform1f(l, v);
-      else if (v.length === 2) gl.uniform2fv(l, v);
-      else if (v.length === 3) gl.uniform3fv(l, v);
-      else gl.uniform4fv(l, v);
-    }
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (!direct) {
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fbo);
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-      gl.blitFramebuffer(0, 0, w, h, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.LINEAR);
-    }
-  }
-  requestAnimationFrame(draw);
-  return { stop() { running = false; } };
-}
+splash('Starting Python…');
+// Loading Python, numpy and running the sketch's top level must finish within 45 seconds
+watchdog = setTimeout(() => {
+  dead = true;
+  worker.terminate();
+  report('The sketch did not start within 45 seconds, so it was stopped. Check for a loop at the top level of the code.');
+}, 45000);
+worker.postMessage({ type: 'init', base: PYODIDE_BASE, prelude: PRELUDE_SRC, source: SKETCH_SRC });
 `;
+
+/** Builds the sandboxed page for one Python sketch. `origin` is this site's origin (Pyodide lives at /pyodide/). */
+export function sandboxDoc(source: string, origin: string): string {
+  const base = `${origin}/pyodide/`;
+  // JSON is valid JavaScript; escaping "<" keeps "</script>" in a sketch from closing the tag.
+  const js = (value: string) => JSON.stringify(value).replace(/</g, '\\u003c');
+  const csp = [
+    "default-src 'none'",
+    `script-src 'unsafe-inline' 'wasm-unsafe-eval' ${base} blob:`,
+    'worker-src blob:',
+    `connect-src ${base}`,
+    "style-src 'unsafe-inline'",
+    'img-src data: blob:',
+  ].join('; ');
+  return `<!doctype html><html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0b0d0f}canvas{display:block;width:100vw;height:100vh;touch-action:none;image-rendering:pixelated}</style>
+</head><body><canvas id="c"></canvas><script>
+const PYODIDE_BASE = ${js(base)};
+const PRELUDE_SRC = ${js(PRELUDE)};
+const SKETCH_SRC = ${js(source)};
+const WORKER_SRC = ${js(WORKER)};
+${PAGE}
+</script></body></html>`;
+}

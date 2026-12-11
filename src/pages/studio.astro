@@ -3,16 +3,17 @@ import Base from '../layouts/Base.astro';
 import { presets, ideaSuggestions } from '../data/studio-presets';
 ---
 
-<Base title="Studio" description="A generative art studio: describe a visual and two Claude agents, an art director and a creative coder, build it as a live canvas animation.">
+<Base title="Studio" description="A generative art studio in Python: describe a scene and two Claude agents, an art director and a creative coder, build it as a crisp animated pixel-art or ASCII piece that runs in your browser.">
   <section class="container section">
     <div class="section-head">
       <div>
         <p class="eyebrow">Studio</p>
-        <h1>Describe a visual. Two agents build it.</h1>
+        <h1>Describe a scene. Two agents paint it in Python.</h1>
       </div>
       <p>
-        An art director agent writes a brief, a creative coder agent turns it into a live canvas animation, and you can
-        keep refining it. Both are Claude, streamed through a Cloudflare Worker. The code runs in a locked-down sandbox.
+        An art director agent writes a brief, and a creative coder agent writes it as a Python and numpy program that
+        draws a crisp, animated pixel-art or ASCII scene. It runs right in your browser on Pyodide, in a locked-down
+        sandbox. Both agents are Claude, streamed through a Cloudflare Worker, and you can keep refining the piece.
       </p>
     </div>
 
@@ -23,7 +24,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
           <div class="stage-status mono" id="stage-status" hidden></div>
         </div>
         <div class="toolbar">
-          <span class="piece-title" id="piece-title">Amber drift</span>
+          <span class="piece-title" id="piece-title"></span>
           <div class="tools">
             <button type="button" class="btn" id="btn-save">Save PNG</button>
             <button type="button" class="btn" id="btn-full">Full screen</button>
@@ -32,7 +33,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
 
         <form class="prompt" id="prompt-form">
           <label for="idea" class="mono label" id="idea-label">Describe a visual</label>
-          <textarea id="idea" name="idea" rows="3" maxlength="400" required placeholder="Glowing jellyfish drifting through deep blue water…"></textarea>
+          <textarea id="idea" name="idea" rows="3" maxlength="400" required placeholder="A rainy evening street with glowing shop signs reflected in the puddles…"></textarea>
           <div class="prompt-row">
             <label class="refine-toggle" id="refine-wrap" hidden>
               <input type="checkbox" id="refine" checked />
@@ -96,7 +97,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
 
 <script>
   import { presets } from '../data/studio-presets';
-  import { STUDIO_RUNTIME } from '../data/studio-runtime';
+  import { sandboxDoc } from '../data/studio-runtime';
 
   interface Piece {
     title: string;
@@ -166,24 +167,9 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
   let generated = false;
   let busy = false;
 
-  // The sandbox page: a full-window canvas, pointer tracking and an error/snapshot bridge to this page.
-  // `sandbox="allow-scripts"` without allow-same-origin gives it an opaque origin (no cookies, storage or
-  // access to this page), and its CSP blocks every network request.
-  function sandboxDoc(code: string): string {
-    const safe = code.replace(/<\/script/gi, '<\\/script');
-    return `<!doctype html><html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
-<style>html,body{margin:0;height:100%;overflow:hidden;background:#0b0d0f}canvas{display:block;width:100vw;height:100vh;touch-action:none}</style>
-</head><body><canvas id="c"></canvas><script>${STUDIO_RUNTIME}<\/script><script>
-try {
-${safe}
-} catch (e) { report(e); }
-<\/script></body></html>`;
-  }
-
   function play(piece: Piece) {
     current = piece;
-    frame.srcdoc = sandboxDoc(piece.code);
+    frame.srcdoc = sandboxDoc(piece.code, location.origin);
     titleEl.textContent = piece.title;
     briefEl.textContent = piece.brief;
     setCode(piece.code);
@@ -220,7 +206,10 @@ ${safe}
 
   // Sketch errors surface under the stage, with an offer to have the coder fix them.
   addEventListener('message', (e) => {
-    if (e.source !== frame.contentWindow || e.data?.studio !== 'error') return;
+    if (e.source !== frame.contentWindow) return;
+    // Loading progress from Python (Pyodide and numpy load once, then the browser caches them)
+    if (e.data?.studio === 'status' && !busy) { showStatus(String(e.data.text).slice(0, 120)); return; }
+    if (e.data?.studio !== 'error') return;
     const message = String(e.data.message).slice(0, 200);
     showStatus(`The sketch hit an error: ${message}`);
     if (generated && !busy) {
@@ -322,7 +311,8 @@ ${safe}
   }
 
   // History: the visitor's last pieces, kept in this browser only.
-  const HISTORY_KEY = 'studio-pieces';
+  // Pieces are Python sketches; earlier JavaScript pieces used another key, so they don't load here.
+  const HISTORY_KEY = 'studio-pieces-py';
   type Saved = Piece & { thumb: string | null };
   function loadHistory(): Saved[] {
     try { return JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]'); } catch { return []; }
