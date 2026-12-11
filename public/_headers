@@ -1,0 +1,6 @@
+# Pyodide (Python in the browser) for the studio. The studio's sandbox has an opaque origin, so
+# these files need CORS to load there. They are versioned, so they can be cached for a long time.
+/pyodide/*
+  Access-Control-Allow-Origin: *
+  Cross-Origin-Resource-Policy: cross-origin
+  Cache-Control: public, max-age=2592000
