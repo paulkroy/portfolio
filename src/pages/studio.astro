@@ -63,10 +63,10 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
           </div>
           <div class="agent" id="agent-coder">
             <h2 class="mono label"><span class="dot"></span>Creative coder</h2>
-            <details>
-              <summary class="mono">Show code</summary>
-              <pre><code id="code"></code></pre>
-            </details>
+            <div class="code-row">
+              <button type="button" class="btn code-open" id="btn-code" aria-haspopup="dialog" aria-controls="code-dialog">View code</button>
+              <span class="mono code-meta" id="code-meta"></span>
+            </div>
           </div>
         </div>
 
@@ -77,6 +77,21 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
       </aside>
     </div>
   </section>
+
+  <!-- Full code in a modal: Esc, the close button or a click on the backdrop closes it -->
+  <dialog class="code-dialog" id="code-dialog" aria-labelledby="code-dialog-title" data-lenis-prevent>
+    <div class="code-dialog-head">
+      <div>
+        <p class="mono label">Creative coder</p>
+        <h2 id="code-dialog-title">Lakeside seasons</h2>
+      </div>
+      <div class="code-dialog-tools">
+        <button type="button" class="btn" id="btn-copy">Copy</button>
+        <button type="button" class="btn code-close" id="btn-code-close" aria-label="Close code">Close</button>
+      </div>
+    </div>
+    <pre class="code-body" tabindex="0"><code id="code"></code></pre>
+  </dialog>
 </Base>
 
 <script>
@@ -99,6 +114,46 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
   const errorEl = $<HTMLElement>('error');
   const briefEl = $<HTMLElement>('brief');
   const codeEl = $<HTMLElement>('code');
+  const codeMeta = $<HTMLElement>('code-meta');
+  const codeDialog = $<HTMLDialogElement>('code-dialog');
+  const dialogTitle = $<HTMLElement>('code-dialog-title');
+  const copyBtn = $<HTMLButtonElement>('btn-copy');
+
+  function setCode(code: string, streaming = false) {
+    codeEl.textContent = code;
+    const lines = code ? code.split('\n').length : 0;
+    codeMeta.textContent = streaming ? `Writing… ${lines} lines` : lines ? `${lines} lines` : '';
+    if (streaming && codeDialog.open) {
+      const body = codeEl.parentElement!;
+      body.scrollTop = body.scrollHeight;
+    }
+  }
+
+  $('btn-code').addEventListener('click', () => {
+    codeDialog.showModal();
+    // The dialog joins the top layer above the custom cursor: re-show the cursor so it stays visible
+    const cursorLayer = document.querySelector<HTMLElement>('.cursor-layer');
+    if (cursorLayer?.matches(':popover-open')) {
+      cursorLayer.hidePopover();
+      cursorLayer.showPopover();
+    }
+    document.documentElement.classList.add('dialog-open');
+  });
+  $('btn-code-close').addEventListener('click', () => codeDialog.close());
+  codeDialog.addEventListener('close', () => document.documentElement.classList.remove('dialog-open'));
+  // A click on the backdrop lands on the dialog element itself
+  codeDialog.addEventListener('click', (e) => {
+    if (e.target === codeDialog) codeDialog.close();
+  });
+  copyBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(codeEl.textContent ?? '');
+      copyBtn.textContent = 'Copied';
+    } catch {
+      copyBtn.textContent = 'Copy failed';
+    }
+    setTimeout(() => (copyBtn.textContent = 'Copy'), 1500);
+  });
   const titleEl = $<HTMLElement>('piece-title');
   const statusEl = $<HTMLElement>('stage-status');
   const director = $<HTMLElement>('agent-director');
@@ -156,7 +211,8 @@ ${safe}
     frame.srcdoc = sandboxDoc(piece.code);
     titleEl.textContent = piece.title;
     briefEl.textContent = piece.brief;
-    codeEl.textContent = piece.code;
+    setCode(piece.code);
+    dialogTitle.textContent = piece.title;
     showStatus('');
   }
 
@@ -224,7 +280,7 @@ ${safe}
     let brief = '';
     let code = '';
     briefEl.textContent = '';
-    codeEl.textContent = '';
+    setCode('', true);
     showStatus(refine ? 'The art director is looking at your piece…' : 'The art director is sketching a brief…');
 
     try {
@@ -255,15 +311,13 @@ ${safe}
             setAgent(data.agent);
             if (data.agent === 'coder') {
               showStatus('The creative coder is writing the sketch…');
-              (coder.querySelector('details') as HTMLDetailsElement).open = true;
             }
           } else if (event === 'brief') {
             brief += data.delta;
             briefEl.textContent = brief;
           } else if (event === 'code') {
             code += data.delta;
-            codeEl.textContent = code;
-            codeEl.parentElement!.scrollTop = codeEl.parentElement!.scrollHeight;
+            setCode(code, true);
           } else if (event === 'done') {
             const piece = { title: titleFrom(data.brief, 'Untitled'), idea, brief: data.brief, code: data.code };
             generated = true;
@@ -282,7 +336,7 @@ ${safe}
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Something went wrong.');
       briefEl.textContent = current.brief;
-      codeEl.textContent = current.code;
+      setCode(current.code);
       showStatus('');
     } finally {
       busy = false;
@@ -399,7 +453,7 @@ ${safe}
     .studio { grid-template-columns: minmax(0, 1fr) 340px; }
   }
   /* Grid items default to min-width: auto, so the long code lines in the
-     Show code block would stretch their column past the viewport. Every grid
+     code panel would stretch their column past the viewport. Every grid
      on the way down to the <pre> gets a minmax(0, 1fr) track instead. */
   .stage-col,
   .side { min-width: 0; }
@@ -532,18 +586,50 @@ ${safe}
     font-size: var(--step--1);
     min-height: 3em;
   }
-  summary { cursor: pointer; font-size: var(--step--1); color: var(--muted); }
-  pre {
-    max-width: 100%;
-    max-height: 320px;
-    overflow: auto;
-    margin-top: 0.5rem;
-    padding: 0.75rem;
+  .code-row { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+  .code-open { padding: 0.5em 1em; font-size: var(--step--1); }
+  .code-meta { font-size: var(--step--1); color: var(--muted); }
+
+  .code-dialog {
+    width: min(1100px, calc(100vw - 2rem));
+    height: min(85dvh, 900px);
+    margin: auto;
+    max-width: none;
+    max-height: none;
+    padding: 0;
     border: 1px solid var(--line);
     border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--text);
+    overflow: hidden;
+  }
+  .code-dialog[open] { display: flex; flex-direction: column; }
+  .code-dialog::backdrop { background: rgb(0 0 0 / 0.6); backdrop-filter: blur(3px); }
+  .code-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .code-dialog-head h2 { margin: 0.2rem 0 0; font-size: var(--step-1); }
+  .code-dialog-head .label { margin: 0; }
+  .code-dialog-tools { display: flex; gap: 0.5rem; flex-shrink: 0; }
+  .code-dialog-tools .btn { padding: 0.5em 1em; font-size: var(--step--1); }
+  :global(html.dialog-open) { overflow: hidden; }
+  .code-body {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    overflow: auto;
+    padding: 1.25rem;
     background: var(--surface);
-    font-size: 0.72rem;
+    font-size: 0.8rem;
     line-height: 1.5;
+    /* Wrap long lines so the whole sketch reads top to bottom, no sideways scroll */
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   .history {
