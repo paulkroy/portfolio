@@ -165,9 +165,11 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
 
   let current: Piece = { title: presets[0].title, idea: presets[0].idea, brief: presets[0].idea, code: presets[0].code };
   let generated = false;
+  let autoFixes = 0; // automatic fixes left for the piece on stage
   let busy = false;
 
   function play(piece: Piece) {
+    autoFixes = 0;
     current = piece;
     frame.srcdoc = sandboxDoc(piece.code, location.origin);
     titleEl.textContent = piece.title;
@@ -211,6 +213,13 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
     if (e.data?.studio === 'status' && !busy) { showStatus(String(e.data.text).slice(0, 120)); return; }
     if (e.data?.studio !== 'error') return;
     const message = String(e.data.message).slice(0, 200);
+    // A new piece that crashes gets one automatic fix from the coder, so ideas render without a second click
+    if (autoFixes > 0 && !busy) {
+      autoFixes--;
+      showStatus(`The sketch hit an error (${message}), so the coder is fixing it…`);
+      void generate(`Fix this error and keep everything else the same: ${message}`, true, true);
+      return;
+    }
     showStatus(`The sketch hit an error: ${message}`);
     if (generated && !busy) {
       ideaInput.value = `Fix this error and keep everything else the same: ${message}`;
@@ -228,7 +237,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
     coder.toggleAttribute('data-active', active === 'coder');
   }
 
-  async function generate(idea: string, refine: boolean) {
+  async function generate(idea: string, refine: boolean, autoFix = false) {
     busy = true;
     goBtn.disabled = true;
     goBtn.textContent = 'Working…';
@@ -274,7 +283,12 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
           if (event === 'stage') {
             setAgent(data.agent);
             if (data.agent === 'coder') {
-              showStatus('The creative coder is writing the sketch…');
+              if (data.retry) {
+                // The first draft ran out of room; the coder starts again with a tighter sketch
+                code = '';
+                setCode(code, true);
+              }
+              showStatus(data.retry ? 'That draft ran long, so the coder is writing a tighter version…' : 'The creative coder is writing the sketch…');
             }
           } else if (event === 'brief') {
             brief += data.delta;
@@ -286,6 +300,8 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
             const piece = { title: titleFrom(data.brief, 'Untitled'), idea, brief: data.brief, code: data.code };
             generated = true;
             play(piece);
+            // One automatic fix per new idea; a fix that crashes again is left to the visitor
+            autoFixes = autoFix ? 0 : 1;
             await remember(piece);
             finished = true;
           } else if (event === 'error') {
