@@ -62,10 +62,18 @@ def _studio_frame(t, cols, rows, mx, my, down):
     mouse = (mx, my, bool(down)) if mx >= 0 else None
     result = _ns["render"](t, cols, rows, mouse)
     rgb, chars = (result[0], result[1] if len(result) > 1 else None) if isinstance(result, tuple) else (result, None)
+    if rgb is None:
+        raise ValueError("render() returned None: end it with  return fx.finish(img)")
     rgb = np.asarray(rgb)
-    if rgb.dtype.kind == "f" and rgb.size and float(rgb.max()) <= 1.0:
+    while rgb.ndim > 3 and 1 in rgb.shape[2:]:  # stray size-1 axes, e.g. (rows, cols, 1, 3)
+        rgb = np.squeeze(rgb, axis=2 + list(rgb.shape[2:]).index(1))
+    if rgb.ndim == 2:  # greyscale
+        rgb = np.repeat(rgb[..., None], 3, axis=2)
+    if rgb.ndim == 3 and rgb.shape[:2] == (cols, rows) and (cols, rows) != (rows, cols):
+        rgb = rgb.transpose(1, 0, 2)  # built as (cols, rows) by mistake
+    if rgb.dtype.kind == "f" and rgb.size and float(np.nanmax(rgb)) <= 1.0:
         rgb = rgb * 255.0  # floats in 0-1
-    rgb = np.ascontiguousarray(np.broadcast_to(np.clip(rgb, 0, 255).astype(np.uint8), (rows, cols, 3)))
+    rgb = np.ascontiguousarray(np.broadcast_to(np.clip(np.nan_to_num(rgb), 0, 255).astype(np.uint8), (rows, cols, 3)))
     out = rgb.tobytes()
     if chars is not None:
         ch = np.clip(np.asarray(chars), 0, 255).astype(np.uint8)

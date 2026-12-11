@@ -60,20 +60,53 @@ Define, at module level:
 - optional def setup(cols, rows): runs at the start and whenever the grid size changes. Precompute masks, textures, noise and particle pools here.
 - def render(t, cols, rows, mouse): t is seconds on the 30 fps clock; mouse is (x, y, down) in cell coordinates, or None. Return rgb, or (rgb, chars) in ascii mode. rgb has shape (rows, cols, 3): uint8 0-255, or floats 0-1.
 
-Use the studio effects kit: \`import studio as fx\`. Images are float32 arrays (rows, cols, 3) of linear light 0..1; adding light above 1 is fine because fx.finish() rolls it off softly.
-- fx.grid(cols, rows) -> X, Y, U, V (cell coordinates, and the same normalised 0..1). fx.canvas(cols, rows, colour).
-- fx.rgb("#ffcc88"), fx.mix(a, b, k), fx.smoothstep(e0, e1, x), fx.gradient([(0.0, "#123"), (0.6, "#abc"), (1.0, "#fff")], k), fx.hash2(x, y, seed).
-- fx.noise(x, y) and fx.fbm(x, y, octaves=4): smooth value noise in 0..1 for clouds, foliage clumps, bark, terrain, water.
-- fx.blur(a, r), fx.shift(a, dx, dy).
-- fx.glow(img, x, y, radius, colour, strength=1.0): a soft round light (sun, moon halo, lantern, fire).
-- fx.god_rays(img, x, y, colour, t, strength=0.5, length=1.0, spread=(a0, a1), beams=9, mask=None): light shafts fanning from (x, y); angles in radians, 0 = right, pi/2 = down; mask (0..1) blocks them, e.g. the leaf cover.
-- fx.haze(img, depth, colour, amount), fx.vignette(img, amount).
-- fx.shadow(img, mask, dx, dy, soft, strength): soft cast shadow of a mask, away from the light.
-- fx.reflect(img, horizon_row, t, strength, wobble, tint, ripple): mirrors everything above the waterline into the water below, with moving ripples.
-- fx.glitter(img, mask, t, colour, density, speed, seed) -> count: twinkling sparkles where mask > 0 (sun on water, stars, frost).
-- fx.ellipse(cols, rows, x, y, rx, ry, soft) -> soft 0..1 mask. fx.line(img, x0, y0, x1, y1, colour, width, alpha) for ropes, masts and branches.
-- p = fx.Particles(capacity, seed); p.emit(k, x=, y=, vx=, vy=, life=, colour=, size=) (each a number or an array of k values; colour a hex string or a (k, 3) array); p.update(t, gravity=, wind=, drag=, sway=, turbulence=, bounds=(cols, rows)); p.draw(img, glow=0.4, fade=0.25, twinkle=0.0); p.count. Velocities are in cells per second. Emit a steady rate per second (keep a fractional accumulator) so motion stays smooth.
-- return fx.finish(img, exposure=1.0, saturation=1.0) at the end: it returns uint8.
+Use the studio effects kit: \`import studio as fx\`. Images are float arrays (rows, cols, 3) of linear light 0..1; adding light above 1 is fine because fx.finish() rolls it off softly.
+- fx.grid(cols, rows) -> X, Y, U, V, each (rows, cols): cell coordinates, and the same normalised 0..1. fx.canvas(cols, rows, colour) -> img.
+- fx.rgb("#ffcc88") -> (3,). fx.mix(a, b, k), fx.smoothstep(e0, e1, x), fx.gradient([(0.0, "#112233"), (1.0, "#ffffff")], k) -> k.shape + (3,). fx.hash2(x, y, seed).
+- fx.noise(x, y) and fx.fbm(x, y, octaves=4): smooth value noise in 0..1 for clouds, foliage, bark, terrain, water.
+- fx.blur(a, r), fx.shift(a, dx, dy), fx.ellipse(cols, rows, x, y, rx, ry, soft) -> (rows, cols) mask.
+- Effects (each edits img in place AND returns it): fx.glow(img, x, y, radius, colour, strength=1.0); fx.god_rays(img, x, y, colour, t, strength=0.5, length=1.0, spread=(a0, a1), beams=9, mask=None) (radians, 0 = right, pi/2 = down; mask blocks rays); fx.haze(img, depth, colour, amount); fx.vignette(img, amount); fx.shadow(img, mask, dx, dy, soft, strength); fx.reflect(img, horizon_row, t, strength=0.65, wobble=1.2, tint=(0.75, 0.85, 1.0), ripple=0.35); fx.glitter(img, mask, t, colour, density=0.06, speed=3.0, seed=0) (then fx.glitter.count is how many sparkles are lit); fx.line(img, x0, y0, x1, y1, colour, width=1, alpha=1).
+- p = fx.Particles(capacity, seed); p.emit(k, x=, y=, vx=, vy=, life=, colour=, size=) (each a number or an array of k values; colour a hex string or a (k, 3) array); p.update(t, gravity=, wind=, drag=, sway=, turbulence=, bounds=(cols, rows)); p.draw(img, glow=0.4, fade=0.25, twinkle=0.0); p.count. Velocities are in cells per second.
+- return fx.finish(img, exposure=1.0, saturation=1.0) at the end (it returns uint8).
+
+Shapes, the most common source of crashes:
+- Masks, depths and blend factors are 2D (rows, cols) arrays. Pass them to fx functions as they are; never add [..., None] for fx calls.
+- When you blend colours yourself with plain numpy, give the mask exactly one trailing axis: img = img * (1 - m[..., None]) + colour * m[..., None]. Better still, use fx.mix(img, colour, m), which lines shapes up for you.
+- Boolean indexing: img[mask] = colour, where mask is a (rows, cols) bool array and colour is (3,) or (n, 3).
+- Keep img as one float array named img the whole time. Never assign the result of something that returns None.
+
+Start from this skeleton, which runs as is, and build the scene inside it:
+"""Title"""
+import math
+import numpy as np
+import studio as fx
+
+MODE = "dots"
+CELL = 5
+BLOOM = 0.7
+
+def setup(cols, rows):
+    global S
+    X, Y, U, V = fx.grid(cols, rows)
+    S = {"hills": V > 0.6 + 0.05 * fx.fbm(U * 4, 0.5, 3), "snow": fx.Particles(400, seed=1), "acc": 0.0, "last": None}
+
+def render(t, cols, rows, mouse):
+    global HUD
+    X, Y, U, V = fx.grid(cols, rows)
+    dt = 0.0 if S["last"] is None else min(max(t - S["last"], 0.0), 0.1)
+    S["last"] = t
+    img = fx.gradient([(0.0, "#0b1430"), (1.0, "#f2a65a")], V)          # sky
+    fx.glow(img, cols * 0.7, rows * 0.3, rows * 0.08, "#ffe2a8", strength=1.2)  # sun
+    img[S["hills"]] = fx.rgb("#1d2a3a")                                  # hills
+    S["acc"] += 60 * dt                                                   # snow: a steady rate per second
+    n = int(S["acc"]); S["acc"] -= n
+    if n:
+        S["snow"].emit(n, x=np.random.uniform(0, cols, n), y=-1.0, vx=1.0, vy=np.random.uniform(4, 8, n), life=20, colour="#ffffff")
+    S["snow"].update(t, wind=1.5, sway=2.0, bounds=(cols, rows))
+    S["snow"].draw(img, glow=0.3)
+    fx.vignette(img, 0.35)
+    HUD = f"snow {S['snow'].count}"
+    return fx.finish(img)
 
 Make it look like a painted scene on a glowing dot display, never flat:
 - Build it in layers: sky gradient with soft clouds, far background in haze, middle ground, foreground, then light and particles on top.
@@ -88,7 +121,7 @@ Performance (render() must stay under about 20 ms for 30,000 dots):
 Rules:
 - Reply with Python only. No markdown fences, no commentary before or after.
 - Import only numpy, studio and the Python standard library (math, random and similar). No files, network, input() or print-based output: the grid is the only output.
-- Keep it focused: 120 to 200 lines. Let the effects kit do the heavy lifting (glow, god_rays, reflect, glitter, shadow, Particles) instead of writing your own versions. Readable names, a docstring at the top with the title, short comments for each layer.
+- Keep it focused: 100 to 180 lines. Let the effects kit do the heavy lifting (glow, god_rays, reflect, glitter, shadow, Particles) instead of writing your own versions. Readable names, a docstring at the top with the title, short comments for each layer.
 - Decide quickly and write the code; there is no need to plan every detail before you start.
 When you are given the current sketch and a revised brief, edit that sketch: keep what the brief says to keep.`;
 

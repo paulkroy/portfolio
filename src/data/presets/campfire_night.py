@@ -72,7 +72,8 @@ def render(t, cols, rows, mouse):
     # night sky with stars and a faint band of the milky way
     img = fx.gradient([(0.0, "#03040c"), (0.55, "#0b1230"), (0.75, "#1a1c33"), (1.0, "#1a1c33")], V)
     img += (S["band"] * 0.25)[..., None] * fx.rgb("#8f9fd6")
-    stars = fx.glitter(img, (V < 0.55) * 1.0, t, colour="#e8eeff", density=0.02, speed=1.2, seed=4, strength=1.0)
+    fx.glitter(img, (V < 0.55) * 1.0, t, colour="#e8eeff", density=0.02, speed=1.2, seed=4, strength=1.0)
+    stars = fx.glitter.count
 
     # pines, far to near, each layer darker and less hazy
     for i, (mask, col) in enumerate(zip(S["layers"], ("#1a2338", "#0e1524", "#060a12"))):
@@ -88,7 +89,7 @@ def render(t, cols, rows, mouse):
     img += (np.exp(-d * 2.2) * flick * S["layers"][2] * 0.35)[..., None] * fx.rgb("#ff7a30")
 
     # tent: lit on the side that faces the fire, glowing flap, long shadow thrown away from the flames
-    shadow = fx.shadow(img, S["tent"] * 1.0, dx=-cols * 0.06, dy=1, soft=3, strength=0.6)
+    fx.shadow(img, S["tent"] * 1.0, dx=-cols * 0.06, dy=1, soft=3, strength=0.6)
     canvas = fx.mix(fx.rgb("#2a2019"), fx.rgb("#f0b46a"), S["tent_k"] ** 1.3 * (0.85 + 0.15 * flick))
     canvas *= (0.85 + 0.3 * fx.noise(X * 0.9, Y * 0.2))[..., None]  # canvas folds
     img[S["tent"]] = canvas[S["tent"]]

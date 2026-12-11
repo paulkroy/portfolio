@@ -3,6 +3,10 @@
 Everything works on whole numpy arrays at once, so a scene of ~30,000 glowing dots renders in a
 few milliseconds. Images are float arrays of shape (rows, cols, 3) in linear 0..1 light; adding
 light past 1.0 is fine, finish() rolls it off softly like film.
+
+The kit is forgiving on purpose: masks and blend factors can be (rows, cols), (rows, cols, 1) or
+(rows, cols, 1, 1), and every effect edits the image in place AND returns it, so both
+`fx.glow(img, ...)` and `img = fx.glow(img, ...)` work.
 """
 import math
 import numpy as np
@@ -12,6 +16,46 @@ _LATTICE = _rng.random((256, 256)).astype(np.float32)
 _FLAT = _LATTICE.ravel()
 _GRID = {}
 _SPARKLE = {}
+_NAMED = {"white": "#ffffff", "black": "#000000", "red": "#ff0000", "green": "#00ff00", "blue": "#0000ff",
+          "yellow": "#ffff00", "orange": "#ff8800", "gold": "#ffd700", "pink": "#ffc0cb", "purple": "#800080",
+          "cyan": "#00ffff", "grey": "#808080", "gray": "#808080", "brown": "#8b4513", "navy": "#000080"}
+
+
+# ---------------------------------------------------------------- shapes
+
+def _squeeze(a):
+    """Drops stray size-1 axes after the first two: (r, c, 1, 1) -> (r, c), (r, c, 1, 3) -> (r, c, 3)."""
+    a = np.asarray(a, np.float32)
+    while a.ndim > 2:
+        axes = [i for i in range(2, a.ndim) if a.shape[i] == 1]
+        if not axes:
+            break
+        a = np.squeeze(a, axis=axes[0])
+    return a
+
+
+def field(a, shape):
+    """Any mask-like value as a (rows, cols) float array: scalars, (r, c), (r, c, 1) or colour arrays."""
+    a = _squeeze(a)
+    if a.ndim == 3 and a.shape[-1] == 3:
+        a = a.mean(axis=-1)
+    return np.broadcast_to(a, shape[:2]) if a.ndim <= 2 else a.reshape(shape[:2])
+
+
+def image(img):
+    """img as a float32 (rows, cols, 3) array, sharing memory with the input whenever it can."""
+    if img is None:
+        raise ValueError("img is None: an fx call returned nothing into it? fx functions return the image")
+    a = np.asarray(img)
+    if a.dtype.kind != "f":  # integer images (e.g. uint8 0-255) become float 0..1
+        a = a.astype(np.float32) / (255.0 if a.dtype == np.uint8 else 1.0)
+    if a.ndim == 2:
+        a = np.repeat(a[..., None], 3, axis=2)
+    elif a.ndim > 3:
+        a = _squeeze(a)
+    if a.ndim != 3 or a.shape[-1] != 3:
+        raise ValueError(f"img must have shape (rows, cols, 3), got {np.shape(img)}")
+    return a
 
 
 # ---------------------------------------------------------------- basics
@@ -35,15 +79,19 @@ def canvas(cols, rows, colour=(0, 0, 0)):
 def rgb(c):
     """'#ffcc88', (255, 204, 136) or (1.0, 0.8, 0.5) -> float array 0..1."""
     if isinstance(c, str):
-        c = c.lstrip("#")
+        c = _NAMED.get(c.strip().lower(), c).strip().lstrip("#")
+        if len(c) in (3, 4):  # short form, '#fa0'
+            c = "".join(ch * 2 for ch in c[:3])
+        c = c[:6]
         return np.array([int(c[i:i + 2], 16) for i in (0, 2, 4)], np.float32) / 255.0
     a = np.asarray(c, np.float32)
     return a / 255.0 if a.max() > 1.0 else a
 
 
 def mix(a, b, k):
-    a, b = np.asarray(a, np.float32), np.asarray(b, np.float32)
-    k = np.asarray(k, np.float32)
+    """a + (b - a) * k. k can be a number, a (rows, cols) mask or per-channel; shapes are lined up for you."""
+    a, b = _squeeze(a), _squeeze(b)
+    k = _squeeze(k)
     colour = (a.ndim and a.shape[-1] == 3) or (b.ndim and b.shape[-1] == 3)
     if k.ndim and colour and (k.shape[-1] != 3 or k.ndim >= max(a.ndim, b.ndim)):
         k = k[..., None]  # one blend factor per pixel, shared by r, g and b
@@ -57,7 +105,7 @@ def smoothstep(e0, e1, x):
 
 def gradient(stops, k):
     """Colour ramp: stops = [(0.0, '#123'), (0.6, '#abc'), (1.0, '#fff')], k = any array 0..1."""
-    k = np.clip(np.asarray(k, np.float32), 0.0, 1.0)
+    k = np.clip(_squeeze(k), 0.0, 1.0)
     pos = np.array([s[0] for s in stops], np.float32)
     cols = np.stack([rgb(s[1]) for s in stops])
     out = np.empty(k.shape + (3,), np.float32)
@@ -139,17 +187,19 @@ def shift(a, dx, dy, fill=0.0):
 # ---------------------------------------------------------------- light and atmosphere
 
 def glow(img, x, y, radius, colour, strength=1.0, falloff=2.0):
-    """Adds a soft round light (sun, moon halo, lantern, fire). Returns the light field."""
+    """Adds a soft round light (sun, moon halo, lantern, fire). Returns img."""
+    img = image(img)
     X, Y, _, _ = grid(img.shape[1], img.shape[0])
-    d = np.sqrt((X - x) ** 2 + (Y - y) ** 2) / max(radius, 1e-3)
+    d = np.sqrt((X - x) ** 2 + (Y - y) ** 2) / max(float(radius), 1e-3)
     light = strength / (1.0 + d ** falloff)
     img += light[..., None] * rgb(colour)
-    return light
+    return img
 
 
 def god_rays(img, x, y, colour, t=0.0, strength=0.5, length=1.0, spread=(0, math.pi), beams=9.0, mask=None):
     """Shafts of light fanning out from (x, y): through leaves, clouds or a window.
-    spread = (min angle, max angle) in radians, 0 = right, pi/2 = down. mask (0..1) blocks rays."""
+    spread = (min angle, max angle) in radians, 0 = right, pi/2 = down. mask (0..1) blocks rays. Returns img."""
+    img = image(img)
     X, Y, _, _ = grid(img.shape[1], img.shape[0])
     dx, dy = X - x, Y - y
     ang = np.arctan2(dy, dx)
@@ -159,38 +209,45 @@ def god_rays(img, x, y, colour, t=0.0, strength=0.5, length=1.0, spread=(0, math
     inside = smoothstep(spread[0], spread[0] + 0.15, ang) * (1 - smoothstep(spread[1] - 0.15, spread[1], ang))
     k = shafts * inside * np.exp(-dist / max(length, 1e-3)) * strength
     if mask is not None:
-        k = k * (1.0 - mask)
+        k = k * (1.0 - field(mask, img.shape))
     img += k[..., None] * rgb(colour)
-    return k
+    return img
 
 
 def haze(img, depth, colour, amount=0.6):
-    """Atmospheric depth: far things (depth near 1) fade towards the haze colour."""
-    img[:] = mix(img, rgb(colour), np.clip(depth, 0, 1) * amount)
+    """Atmospheric depth: far things (depth near 1) fade towards the haze colour. Returns img."""
+    img = image(img)
+    img[:] = mix(img, rgb(colour), np.clip(field(depth, img.shape), 0, 1) * amount)
+    return img
 
 
 def vignette(img, amount=0.35):
+    """Darkens the corners. Returns img."""
+    img = image(img)
     _, _, U, V = grid(img.shape[1], img.shape[0])
     d = (U - 0.5) ** 2 + (V - 0.5) ** 2
     img *= (1.0 - amount * smoothstep(0.08, 0.5, d))[..., None]
+    return img
 
 
 def shadow(img, mask, dx=2, dy=3, soft=2, strength=0.5):
-    """Casts a soft drop shadow of mask (0..1) offset by (dx, dy). Returns the shadow field."""
-    s = blur(shift(np.asarray(mask, np.float32), dx, dy), soft)
+    """Casts a soft drop shadow of mask (0..1) offset by (dx, dy). Returns img."""
+    img = image(img)
+    s = blur(shift(np.ascontiguousarray(field(mask, img.shape)), dx, dy), soft)
     s = np.clip(s, 0, 1) * strength
     img *= (1.0 - s)[..., None]
-    return s
+    return img
 
 
 # ---------------------------------------------------------------- water
 
 def reflect(img, horizon, t=0.0, strength=0.65, wobble=1.2, tint=(0.75, 0.85, 1.0), ripple=0.35):
-    """Mirrors everything above row `horizon` into the water below it, with moving ripples."""
+    """Mirrors everything above row `horizon` into the water below it, with moving ripples. Returns img."""
+    img = image(img)
     rows, cols = img.shape[:2]
-    h = int(horizon)
+    h = int(horizon if horizon > 1 else horizon * rows)  # a row, or a fraction of the height
     if h <= 0 or h >= rows:
-        return
+        return img
     X, Y, _, _ = grid(cols, rows)
     y = Y[h:]
     depth = (y - h) / max(rows - h, 1)
@@ -201,10 +258,13 @@ def reflect(img, horizon, t=0.0, strength=0.65, wobble=1.2, tint=(0.75, 0.85, 1.
     bands = noise(X[h:] * 0.08 + t * 0.2, y * 0.9 - t * 0.6)
     lit = 1.0 + ripple * (smoothstep(0.55, 0.8, bands) - 0.5 * smoothstep(0.2, 0.05, bands))
     img[h:] = mix(img[h:], mirrored * lit[..., None], strength * (1 - depth * 0.35))
+    return img
 
 
 def glitter(img, mask, t, colour="#fff8e0", density=0.06, speed=3.0, seed=0, strength=1.4):
-    """Twinkling sparkles where mask > 0 (sun on water, frost, stars, magic). Returns how many are lit."""
+    """Twinkling sparkles where mask > 0 (sun on water, frost, stars, magic). Returns img;
+    how many are lit is in fx.glitter.count (handy for a HUD)."""
+    img = image(img)
     rows, cols = img.shape[:2]
     key = (cols, rows, seed, round(density, 4))
     if key not in _SPARKLE:
@@ -215,8 +275,7 @@ def glitter(img, mask, t, colour="#fff8e0", density=0.06, speed=3.0, seed=0, str
         _SPARKLE[key] = (idx, hash2(X, Y, seed + 7).ravel()[idx] * 6.283, 0.5 + hash2(X, Y, seed + 3).ravel()[idx])
     idx, phase, rate = _SPARKLE[key]
     tw = np.maximum(0.0, np.sin(t * speed * rate + phase)) ** 12
-    m = np.asarray(mask, np.float32)
-    s = tw * (np.broadcast_to(m, (rows, cols)).ravel()[idx] if m.ndim else m)
+    s = tw * np.ascontiguousarray(field(mask, img.shape)).ravel()[idx]
     flat = img.reshape(-1, 3)
     c = rgb(colour) * strength
     flat[idx] += s[:, None] * c
@@ -231,7 +290,11 @@ def glitter(img, mask, t, colour="#fff8e0", density=0.06, speed=3.0, seed=0, str
             np.add.at(flat, ny[ok] * cols + nx[ok], bs[ok])
     if not np.shares_memory(flat, img):  # img was a non-contiguous view, so write the result back
         img[...] = flat.reshape(img.shape)
-    return int((s > 0.3).sum())
+    glitter.count = int((s > 0.3).sum())
+    return img
+
+
+glitter.count = 0
 
 
 # ---------------------------------------------------------------- particles
@@ -299,9 +362,10 @@ class Particles:
 
     def draw(self, img, glow=0.4, fade=0.25, twinkle=0.0):
         """Adds every live particle as a bright dot with a soft halo, fading in and out."""
+        img = image(img)
         a = np.flatnonzero(self.alive)
         if len(a) == 0:
-            return
+            return img
         rows, cols = img.shape[:2]
         k = np.clip(self.age[a] / fade, 0, 1) * np.clip((self.life[a] - self.age[a]) / fade, 0, 1)
         if twinkle:
@@ -315,12 +379,14 @@ class Particles:
             px, py = xi + dx, yi + dy
             ok = (px >= 0) & (px < cols) & (py >= 0) & (py < rows)
             np.add.at(img, (py[ok], px[ok]), c[ok] * w)
+        return img
 
 
 # ---------------------------------------------------------------- drawing helpers
 
 def line(img, x0, y0, x1, y1, colour, width=1.0, alpha=1.0):
-    """Anti-aliased-ish line (ropes, masts, branches)."""
+    """A line (ropes, masts, branches). Returns img."""
+    img = image(img)
     n = int(max(abs(x1 - x0), abs(y1 - y0)) * 2) + 2
     k = np.linspace(0, 1, n, dtype=np.float32)
     xs, ys = x0 + (x1 - x0) * k, y0 + (y1 - y0) * k
@@ -332,6 +398,7 @@ def line(img, x0, y0, x1, y1, colour, width=1.0, alpha=1.0):
             px, py = np.round(xs + ox).astype(np.int64), np.round(ys + oy).astype(np.int64)
             ok = (px >= 0) & (px < cols) & (py >= 0) & (py < rows)
             img[py[ok], px[ok]] = mix(img[py[ok], px[ok]], c, alpha)
+    return img
 
 
 def ellipse(cols, rows, x, y, rx, ry, soft=1.0):
@@ -343,7 +410,7 @@ def ellipse(cols, rows, x, y, rx, ry, soft=1.0):
 
 def finish(img, exposure=1.0, gamma=1.0, saturation=1.0):
     """Soft filmic roll-off so stacked lights glow instead of clipping. Returns 0..255 uint8."""
-    x = np.maximum(img * exposure, 0.0)
+    x = np.maximum(image(img) * exposure, 0.0)
     x = x / (1.0 + 0.35 * np.maximum(x - 0.7, 0.0))  # gentle shoulder above 0.7
     if saturation != 1.0:
         g = x.mean(axis=2, keepdims=True)

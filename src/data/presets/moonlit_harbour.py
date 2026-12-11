@@ -76,7 +76,8 @@ def render(t, cols, rows, mouse):
 
     # sky: deep navy to a teal glow at the horizon, stars, the moon and its halo
     img = fx.gradient([(0.0, "#05091c"), (0.4, "#0f1f45"), (0.6, "#2c5167"), (1.0, "#2c5167")], V)
-    stars = fx.glitter(img, (V < 0.55) * 1.0, t, colour="#e6eeff", density=0.018, speed=1.4, seed=3, strength=1.0)
+    fx.glitter(img, (V < 0.55) * 1.0, t, colour="#e6eeff", density=0.018, speed=1.4, seed=3, strength=1.0)
+    stars = fx.glitter.count
     img += ((fx.hash2(X, Y, 9) < 0.012) * (V < 0.55) * 0.35)[..., None] * fx.rgb("#c8d6ff")
     fx.glow(img, *moon, radius=rows * 0.16, colour="#4f6fa8", strength=0.5, falloff=1.6)
     disc = fx.ellipse(cols, rows, *moon, rows * 0.055, rows * 0.055, soft=1.0)
@@ -109,7 +110,8 @@ def render(t, cols, rows, mouse):
     fx.reflect(img, h, t, strength=0.6, wobble=1.8, tint=(0.7, 0.85, 1.0), ripple=0.6)
     path = np.exp(-((U - moon[0] / cols) / (0.035 + 0.12 * (V - 0.6))) ** 2) * below
     img += (path * 0.25)[..., None] * fx.rgb("#fff3d0")
-    glints = fx.glitter(img, path * 1.6 + below * 0.08, t, colour="#fff6dc", density=0.09, speed=2.2, seed=11)
+    fx.glitter(img, path * 1.6 + below * 0.08, t, colour="#fff6dc", density=0.09, speed=2.2, seed=11)
+    glints = fx.glitter.count
 
     # the lighthouse beam: a wedge that swings round, flaring when it points at us
     rot = t * 0.9
