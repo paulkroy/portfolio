@@ -25,6 +25,8 @@ const MODEL = 'claude-opus-5-5';
 const DEFAULT_DAILY_CAP = 100;
 const MAX_IDEA_CHARS = 400;
 const MAX_CODE_CHARS = 24_000;
+// Room for the coder's thinking plus a sketch of up to ~260 lines (Opus 5.5 can write up to 128K).
+const CODER_MAX_TOKENS = 64_000;
 // A base64 PNG/JPEG snapshot of the current frame, for the director to look at when refining.
 const MAX_SNAPSHOT_CHARS = 1_500_000;
 
@@ -199,17 +201,28 @@ export async function handleStudio(request: Request, env: StudioEnv): Promise<Re
       const coderText = body.code
         ? `Current sketch:\n${body.code}\n\nRevised brief:\n${brief}`
         : `Brief:\n${brief}`;
-      const coder = client.beta.messages.stream({
-        model: MODEL,
-        max_tokens: 32000,
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        output_config: { effort: 'high' },
-        system: CODER_PROMPT,
-        messages: [{ role: 'user', content: coderText }],
-      });
-      coder.on('text', (delta) => void send('code', { delta }));
-      const coderMsg = await coder.finalMessage();
+      // The model thinks before it writes, and that thinking counts towards max_tokens too. A rich
+      // scene at high effort can think for a long time, so the budget is generous, and if it still
+      // runs out the coder tries once more at a lower effort, which thinks less and writes tighter code.
+      const writeSketch = async (effort: 'high' | 'medium') => {
+        const coder = client.beta.messages.stream({
+          model: MODEL,
+          max_tokens: CODER_MAX_TOKENS,
+          betas: ['server-side-fallback-2026-07-01'],
+          fallbacks: 'default',
+          output_config: { effort },
+          system: CODER_PROMPT,
+          messages: [{ role: 'user', content: coderText }],
+        });
+        coder.on('text', (delta) => void send('code', { delta }));
+        return coder.finalMessage();
+      };
+      let coderMsg = await writeSketch('high');
+      if (coderMsg.stop_reason === 'max_tokens') {
+        console.warn('studio coder hit max_tokens at high effort; retrying at medium', coderMsg.usage);
+        await send('stage', { agent: 'coder', retry: true });
+        coderMsg = await writeSketch('medium');
+      }
       if (coderMsg.stop_reason === 'refusal') throw new Error('The coder turned that idea down. Try a different one.');
       if (coderMsg.stop_reason === 'max_tokens') throw new Error('The sketch ran too long. Try a simpler idea.');
       const code = cleanCode(coderMsg.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join(''));
