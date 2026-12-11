@@ -117,9 +117,9 @@ export const lab: LabEffect[] = [
     slug: 'agentic-build',
     title: 'Agentic build',
     blurb: 'A team of Claude cursors builds the page in front of you.',
-    hint: 'Press Build. Press it again to watch a fresh build.',
+    hint: 'Watch the cursors build a copy of my homepage, then press Rebuild.',
     how: [
-      'A wireframe layout is measured from real HTML blocks. A team of Claude cursors is assigned to each block. They fly to its outline and trace it, and then the block fades in.',
+      'The page being built is a miniature of my real homepage: same type, colours, portrait and client screenshots. Each block is measured from the HTML, and a team of Claude cursors traces its outline before it fades in, while the rest polish finished blocks. When the build passes, they park in a dock.',
       'A log on the side narrates what each agent is doing. It is how I build client sites with AI agents: a fixed framework, with every step checked.',
     ],
     tech: ['Canvas 2D', 'Path2D', 'Steering behaviours'],
