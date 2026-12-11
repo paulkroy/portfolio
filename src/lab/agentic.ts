@@ -21,7 +21,7 @@ const IDLE = '#8a929b';
 function drawCursor(g: CanvasRenderingContext2D, x: number, y: number, working: boolean, tagged: boolean) {
   const color = working ? WORKING : IDLE;
   g.save();
-  g.translate(Math.round(x), Math.round(y));
+  g.translate(x, y);
   g.globalAlpha = working ? 1 : 0.7;
   g.fillStyle = color;
   g.strokeStyle = '#fff';
@@ -60,20 +60,67 @@ export function initAgentic(root: HTMLElement) {
   resize();
   new ResizeObserver(resize).observe(site);
 
-  const agents: Agent[] = Array.from({ length: 36 }, () => ({
-    x: Math.random() * 600, y: Math.random() * 400, vx: 0, vy: 0, tx: 0, ty: 0, job: -1, k: Math.random(),
+  const COUNT = 18;
+  const agents: Agent[] = Array.from({ length: COUNT }, (_, k) => ({
+    x: W * (0.2 + 0.6 * Math.random()), y: H * (0.2 + 0.6 * Math.random()), vx: 0, vy: 0, tx: 0, ty: 0, job: 0, k: k / COUNT,
   }));
 
-  // A point on a block's outline, t in 0..1 around it
-  const perimeter = (el: HTMLElement, t: number) => {
+  // Block outlines in canvas space, measured once per frame
+  type Box = { x: number; y: number; w: number; h: number };
+  let boxes: Box[] = [];
+  const measure = () => {
     const s = site.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
-    const x = r.left - s.left, y = r.top - s.top, w = r.width, h = r.height;
-    const d = ((t % 1) + 1) % 1 * 2 * (w + h);
-    if (d < w) return [x + d, y];
-    if (d < w + h) return [x + w, y + d - w];
-    if (d < 2 * w + h) return [x + w - (d - w - h), y + h];
-    return [x, y + h - (d - 2 * w - h)];
+    boxes = blocks.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height };
+    });
+  };
+  measure();
+
+  // A point on a box's outline, u in 0..1 around it (by distance, so speed is even)
+  const perimeter = (b: Box, u: number): [number, number] => {
+    const d = (((u % 1) + 1) % 1) * 2 * (b.w + b.h);
+    if (d < b.w) return [b.x + d, b.y];
+    if (d < b.w + b.h) return [b.x + b.w, b.y + d - b.w];
+    if (d < 2 * b.w + b.h) return [b.x + b.w - (d - b.w - b.h), b.y + b.h];
+    return [b.x, b.y + b.h - (d - 2 * b.w - b.h)];
+  };
+  // The spot on a box's outline closest to a point, so a cursor joins a job without crossing over it
+  const nearestU = (b: Box, x: number, y: number) => {
+    let best = 0, bestD = Infinity;
+    for (let i = 0; i < 64; i++) {
+      const [px, py] = perimeter(b, i / 64);
+      const d = (px - x) ** 2 + (py - y) ** 2;
+      if (d < bestD) { bestD = d; best = i / 64; }
+    }
+    return best;
+  };
+  /** Every cursor always has a block: most build the current one, the rest polish finished ones. */
+  const assign = () => {
+    measure();
+    const built = blocks.map((b, i) => (b.classList.contains('built') ? i : -1)).filter((i) => i >= 0);
+    const jobs = agents.map((_, n) => {
+      if (running && current >= 0) {
+        const polish = built.length > 0 && n % 3 === 2;
+        return polish ? built[n % built.length] : current;
+      }
+      // Between builds, the whole team reviews the page, block by block
+      return n % blocks.length;
+    });
+    // Spread each block's team evenly around its outline, starting where the team already is
+    new Set(jobs).forEach((job) => {
+      const team = agents.filter((a, n) => jobs[n] === job && a.job !== job);
+      if (!team.length) return;
+      const cx = team.reduce((s, a) => s + a.x, 0) / team.length;
+      const cy = team.reduce((s, a) => s + a.y, 0) / team.length;
+      const base = nearestU(boxes[job], cx, cy);
+      const staying = agents.filter((a, n) => jobs[n] === job && a.job === job).length;
+      const size = team.length + staying;
+      team.forEach((a, i) => {
+        a.job = job;
+        a.k = base + (i + staying * 0.5) / size;
+      });
+    });
   };
 
   const stamp = () => {
@@ -91,17 +138,17 @@ export function initAgentic(root: HTMLElement) {
   let current = -1; // block being built
   let timers: ReturnType<typeof setTimeout>[] = [];
   let running = false;
+  assign();
 
   const build = () => {
     timers.forEach(clearTimeout);
     timers = [];
     blocks.forEach((b) => b.classList.remove('built'));
     lines.replaceChildren();
-    agents.forEach((a) => (a.job = -1));
     started = performance.now();
     running = true;
     button.textContent = 'Rebuild';
-    log(`<span class="ok">$</span> build --framework studio-core --agents 6`);
+    log(`<span class="ok">$</span> build --framework studio-core --agents 18`);
     const per = reduceMotion ? 150 : 900;
     blocks.forEach((b, i) => {
       timers.push(setTimeout(() => {
@@ -109,17 +156,18 @@ export function initAgentic(root: HTMLElement) {
         const name = b.dataset.block!;
         log(`[${stamp()}] <span class="who">${b.dataset.agent}</span> ${TASKS[name] ?? name}`);
         // A share of the swarm goes to trace this block
-        agents.forEach((a, k) => { if (k % blocks.length === i || k % 3 === 0) a.job = i; });
+        assign();
       }, i * per));
       timers.push(setTimeout(() => {
         b.classList.add('built');
         log(`[${stamp()}] <span class="ok">✓</span> ${b.dataset.block} matches framework`);
-        agents.forEach((a) => { if (a.job === i) a.job = -1; });
+        assign();
       }, i * per + per * 0.85));
     });
     timers.push(setTimeout(() => {
       current = -1;
       running = false;
+      assign();
       log(`[${stamp()}] <span class="ok">✓ build passed</span> · 8/8 blocks · reviewed by Paul`);
     }, blocks.length * per + 200));
   };
@@ -130,35 +178,40 @@ export function initAgentic(root: HTMLElement) {
     if (e.isIntersecting) { build(); obs.disconnect(); }
   }, { threshold: 0.4 }).observe(root);
 
+  const SPEED = 90; // px per second along an outline
+  const SMOOTH = 0.22; // seconds to catch up with the target: lower is snappier
+  let last = 0;
   const frame = (now: number) => {
     requestAnimationFrame(frame);
-    const t = now / 1000;
+    const dt = Math.min((now - (last || now)) / 1000, 1 / 30);
+    last = now;
+    measure();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
-    for (const a of agents) {
-      if (a.job >= 0) {
-        // Trace the block's outline, each agent at its own spot, moving around it
-        [a.tx, a.ty] = perimeter(blocks[a.job], a.k + t * 0.35);
-      } else {
-        // Wander
-        a.tx = W / 2 + Math.cos(t * 0.4 + a.k * 40) * W * 0.42;
-        a.ty = H / 2 + Math.sin(t * 0.5 + a.k * 30) * H * 0.42;
+    // Critically damped spring (the SmoothDamp formula): smooth at any frame rate, no overshoot
+    const omega = 2 / SMOOTH;
+    const x = omega * dt;
+    const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    agents.forEach((a, n) => {
+      const b = boxes[a.job];
+      a.k += (dt * SPEED) / (2 * (b.w + b.h));
+      [a.tx, a.ty] = perimeter(b, a.k);
+      for (const axis of ['x', 'y'] as const) {
+        const v = axis === 'x' ? 'vx' : 'vy';
+        const t = axis === 'x' ? a.tx : a.ty;
+        const change = a[axis] - t;
+        const temp = (a[v] + omega * change) * dt;
+        a[v] = (a[v] - omega * temp) * decay;
+        a[axis] = t + (change + temp) * decay;
       }
-      const ax = (a.tx - a.x) * (a.job >= 0 ? 0.09 : 0.004);
-      const ay = (a.ty - a.y) * (a.job >= 0 ? 0.09 : 0.004);
-      a.vx = (a.vx + ax) * 0.82;
-      a.vy = (a.vy + ay) * 0.82;
-      a.x += a.vx;
-      a.y += a.vy;
-      drawCursor(g, a.x, a.y, a.job >= 0, agents.indexOf(a) % 5 === 0);
-    }
+      drawCursor(g, a.x, a.y, true, n % 3 === 0);
+    });
     // The block in progress gets a dashed outline while the swarm works on it
     if (running && current >= 0) {
-      const s = site.getBoundingClientRect();
-      const r = blocks[current].getBoundingClientRect();
+      const r = boxes[current];
       g.setLineDash([5, 5]);
       g.strokeStyle = 'rgba(242,181,68,0.7)';
-      g.strokeRect(r.left - s.left - 3, r.top - s.top - 3, r.width + 6, r.height + 6);
+      g.strokeRect(r.x - 3, r.y - 3, r.w + 6, r.h + 6);
       g.setLineDash([]);
     }
   };
