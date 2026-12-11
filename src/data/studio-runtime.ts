@@ -342,6 +342,8 @@ worker.onmessage = (e) => {
     ask(8000);
   } else if (m.type === 'frame') {
     clearTimeout(watchdog);
+    // Tell the page once that the piece is on screen, so its progress bar can finish
+    if (!lastFrameAt) parent.postMessage({ studio: 'running' }, '*');
     const now = performance.now();
     if (lastFrameAt) fps = fps ? fps * 0.9 + 100 / (now - lastFrameAt) : 1000 / (now - lastFrameAt);
     lastFrameAt = now;
