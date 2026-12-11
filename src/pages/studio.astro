@@ -166,6 +166,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
   let current: Piece = { title: presets[0].title, idea: presets[0].idea, brief: presets[0].idea, code: presets[0].code };
   let generated = false;
   let autoFixes = 0; // automatic fixes left for the piece on stage
+  let pendingFixes = 0; // fixes left after the one in flight
   let busy = false;
 
   function play(piece: Piece) {
@@ -215,9 +216,13 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
     const message = String(e.data.message).slice(0, 200);
     // A new piece that crashes gets one automatic fix from the coder, so ideas render without a second click
     if (autoFixes > 0 && !busy) {
-      autoFixes--;
+      pendingFixes = autoFixes - 1;
+      autoFixes = 0;
+      // Quote the failing line so the coder sees exactly what broke
+      const lineNo = Number(message.match(/^line (\d+)/)?.[1] ?? 0);
+      const source = lineNo ? (current.code.split('\n')[lineNo - 1] ?? '').trim().slice(0, 160) : '';
       showStatus(`The sketch hit an error (${message}), so the coder is fixing it…`);
-      void generate(`Fix this error and keep everything else the same: ${message}`, true, true);
+      void generate(`Fix this error and keep everything else the same: ${message}${source ? ` (that line is: ${source})` : ''}`, true, true);
       return;
     }
     showStatus(`The sketch hit an error: ${message}`);
@@ -299,9 +304,10 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
           } else if (event === 'done') {
             const piece = { title: titleFrom(data.brief, 'Untitled'), idea, brief: data.brief, code: data.code };
             generated = true;
+            // Up to two automatic fixes per new idea; after that the error is left to the visitor
+            const left = autoFix ? pendingFixes : 2;
             play(piece);
-            // One automatic fix per new idea; a fix that crashes again is left to the visitor
-            autoFixes = autoFix ? 0 : 1;
+            autoFixes = left;
             await remember(piece);
             finished = true;
           } else if (event === 'error') {

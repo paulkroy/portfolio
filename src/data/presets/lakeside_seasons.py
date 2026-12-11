@@ -146,7 +146,8 @@ def render(t, cols, rows, mouse):
     fx.reflect(img, h, t, strength=0.55, wobble=1.4, tint=(0.8, 0.9, 1.0))
     path = np.exp(-((U - sun[0] / cols - 0.06 * (V - 0.5)) / 0.11) ** 2)
     img += (path * S["water"] * 0.22)[..., None] * s["sun"]
-    sparkles = fx.glitter(img, S["water"] * (0.25 + 1.5 * path), t, colour=s["sun"], density=0.05, speed=2.6)
+    fx.glitter(img, S["water"] * (0.25 + 1.5 * path), t, colour=s["sun"], density=0.05, speed=2.6)
+    sparkles = fx.glitter.count
 
     # grass with dappled shade from the crown and warm sun patches
     g = S["grass"]
