@@ -13,6 +13,34 @@ const TASKS: Record<string, string> = {
   footer: 'adding footer + legal links',
 };
 
+const CURSOR = new Path2D('M0 0 L0 16 L4.2 12.2 L7.2 18.6 L10 17.4 L7.1 11.2 L12.4 11.2 Z');
+const WORKING = '#d97757';
+const IDLE = '#8a929b';
+
+/** A multiplayer-style pointer, with a "Claude" name tag on some of them. */
+function drawCursor(g: CanvasRenderingContext2D, x: number, y: number, working: boolean, tagged: boolean) {
+  const color = working ? WORKING : IDLE;
+  g.save();
+  g.translate(Math.round(x), Math.round(y));
+  g.globalAlpha = working ? 1 : 0.7;
+  g.fillStyle = color;
+  g.strokeStyle = '#fff';
+  g.lineWidth = 1.2;
+  g.lineJoin = 'round';
+  g.fill(CURSOR);
+  g.stroke(CURSOR);
+  if (tagged) {
+    g.font = "600 10px 'Geist Variable', system-ui, sans-serif";
+    const w = g.measureText('Claude').width + 10;
+    g.beginPath();
+    g.roundRect(10, 16, w, 16, 8);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.fillText('Claude', 15, 27.5);
+  }
+  g.restore();
+}
+
 export function initAgentic(root: HTMLElement) {
   const site = root.querySelector<HTMLElement>('[data-site]')!;
   const canvas = site.querySelector('canvas')!;
@@ -32,7 +60,7 @@ export function initAgentic(root: HTMLElement) {
   resize();
   new ResizeObserver(resize).observe(site);
 
-  const agents: Agent[] = Array.from({ length: 140 }, () => ({
+  const agents: Agent[] = Array.from({ length: 36 }, () => ({
     x: Math.random() * 600, y: Math.random() * 400, vx: 0, vy: 0, tx: 0, ty: 0, job: -1, k: Math.random(),
   }));
 
@@ -122,8 +150,7 @@ export function initAgentic(root: HTMLElement) {
       a.vy = (a.vy + ay) * 0.82;
       a.x += a.vx;
       a.y += a.vy;
-      g.fillStyle = a.job >= 0 ? '#f2b544' : 'rgba(92,207,255,0.55)';
-      g.fillRect(a.x - 1.5, a.y - 1.5, 3, 3);
+      drawCursor(g, a.x, a.y, a.job >= 0, agents.indexOf(a) % 5 === 0);
     }
     // The block in progress gets a dashed outline while the swarm works on it
     if (running && current >= 0) {

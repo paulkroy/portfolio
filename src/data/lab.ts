@@ -127,13 +127,13 @@ export const lab: LabEffect[] = [
   {
     slug: 'agentic-build',
     title: 'Agentic build',
-    blurb: 'A swarm of agents builds the page in front of you.',
+    blurb: 'A team of Claude cursors builds the page in front of you.',
     hint: 'Press Build. Press it again to watch a fresh build.',
     how: [
-      'A wireframe layout is measured from real HTML blocks. A swarm of particles is assigned to each block, flies to its outline and traces it before the block fades in.',
+      'A wireframe layout is measured from real HTML blocks. A team of Claude cursors is assigned to each block. They fly to its outline and trace it, and then the block fades in.',
       'A log on the side narrates what each agent is doing. It is how I build client sites with AI agents: a fixed framework, with every step checked.',
     ],
-    tech: ['Canvas 2D', 'Steering behaviours', 'TypeScript'],
+    tech: ['Canvas 2D', 'Path2D', 'Steering behaviours'],
     seenOn: { name: 'Sahir Veerancheri', url: 'https://www.instagram.com/sahirveerancheri' },
   },
 ];
