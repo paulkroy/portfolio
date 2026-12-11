@@ -2,17 +2,6 @@ import { reduceMotion } from './util';
 
 interface Agent { x: number; y: number; vx: number; vy: number; tx: number; ty: number; job: number; k: number }
 
-const TASKS: Record<string, string> = {
-  nav: 'placing nav from framework/header',
-  'hero heading': 'setting type scale, step-4',
-  'hero image': 'cropping media, 4:3',
-  'feature card 1': 'laying out card grid',
-  'feature card 2': 'reusing card component',
-  'feature card 3': 'reusing card component',
-  'call to action': 'linking CTA to /contact',
-  footer: 'adding footer + legal links',
-};
-
 const CURSOR = new Path2D('M0 0 L0 16 L4.2 12.2 L7.2 18.6 L10 17.4 L7.1 11.2 L12.4 11.2 Z');
 const WORKING = '#d97757';
 const IDLE = '#8a929b';
@@ -62,7 +51,7 @@ export function initAgentic(root: HTMLElement) {
 
   const COUNT = 18;
   const agents: Agent[] = Array.from({ length: COUNT }, (_, k) => ({
-    x: W * (0.2 + 0.6 * Math.random()), y: H * (0.2 + 0.6 * Math.random()), vx: 0, vy: 0, tx: 0, ty: 0, job: 0, k: k / COUNT,
+    x: W - 24 - (COUNT - k) * 20, y: H - 26, vx: 0, vy: 0, tx: 0, ty: 0, job: -1, k: k / COUNT,
   }));
 
   // Block outlines in canvas space, measured once per frame
@@ -99,17 +88,19 @@ export function initAgentic(root: HTMLElement) {
   const assign = () => {
     measure();
     const built = blocks.map((b, i) => (b.classList.contains('built') ? i : -1)).filter((i) => i >= 0);
+    if (!running) {
+      // Nothing to build: every cursor goes to its own spot in the dock along the bottom
+      agents.forEach((a) => (a.job = -1));
+      return;
+    }
     const jobs = agents.map((_, n) => {
-      if (running && current >= 0) {
-        const polish = built.length > 0 && n % 3 === 2;
-        return polish ? built[n % built.length] : current;
-      }
-      // Between builds, the whole team reviews the page, block by block
-      return n % blocks.length;
+      const polish = current < 0 || (built.length > 0 && n % 3 === 2);
+      return polish && built.length ? built[n % built.length] : Math.max(current, 0);
     });
     // Spread each block's team evenly around its outline, starting where the team already is
     new Set(jobs).forEach((job) => {
       const team = agents.filter((a, n) => jobs[n] === job && a.job !== job);
+      if (!boxes[job]) return;
       if (!team.length) return;
       const cx = team.reduce((s, a) => s + a.x, 0) / team.length;
       const cy = team.reduce((s, a) => s + a.y, 0) / team.length;
@@ -148,27 +139,29 @@ export function initAgentic(root: HTMLElement) {
     started = performance.now();
     running = true;
     button.textContent = 'Rebuild';
-    log(`<span class="ok">$</span> build --framework studio-core --agents 18`);
-    const per = reduceMotion ? 150 : 900;
+    log(`<span class="ok">$</span> build paulkroy.tech --framework studio-core --agents ${agents.length}`);
+    const per = reduceMotion ? 300 : 1900; // ms per block, slow enough to watch
     blocks.forEach((b, i) => {
       timers.push(setTimeout(() => {
         current = i;
-        const name = b.dataset.block!;
-        log(`[${stamp()}] <span class="who">${b.dataset.agent}</span> ${TASKS[name] ?? name}`);
-        // A share of the swarm goes to trace this block
+        log(`[${stamp()}] <span class="who">${b.dataset.agent}</span> ${b.dataset.task}`);
         assign();
       }, i * per));
+      timers.push(setTimeout(() => {
+        log(`[${stamp()}] <span class="dim">  └ ${b.dataset.step}</span>`);
+      }, i * per + per * 0.45));
       timers.push(setTimeout(() => {
         b.classList.add('built');
         log(`[${stamp()}] <span class="ok">✓</span> ${b.dataset.block} matches framework`);
         assign();
-      }, i * per + per * 0.85));
+      }, i * per + per * 0.82));
     });
     timers.push(setTimeout(() => {
       current = -1;
       running = false;
       assign();
-      log(`[${stamp()}] <span class="ok">✓ build passed</span> · 8/8 blocks · reviewed by Paul`);
+      log(`[${stamp()}] <span class="ok">✓ build passed</span> · ${blocks.length}/${blocks.length} blocks · reviewed by Paul`);
+      log(`[${stamp()}] <span class="dim">${agents.length} agents parked</span>`);
     }, blocks.length * per + 200));
   };
   button.addEventListener('click', build);
@@ -192,10 +185,17 @@ export function initAgentic(root: HTMLElement) {
     const omega = 2 / SMOOTH;
     const x = omega * dt;
     const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    const dockGap = Math.min(22, (W - 48) / agents.length);
     agents.forEach((a, n) => {
       const b = boxes[a.job];
-      a.k += (dt * SPEED) / (2 * (b.w + b.h));
-      [a.tx, a.ty] = perimeter(b, a.k);
+      if (b) {
+        a.k += (dt * SPEED) / (2 * (b.w + b.h));
+        [a.tx, a.ty] = perimeter(b, a.k);
+      } else {
+        // Parked: a tidy row in the dock strip at the bottom right
+        a.tx = W - 24 - (agents.length - n) * dockGap;
+        a.ty = H - 26;
+      }
       for (const axis of ['x', 'y'] as const) {
         const v = axis === 'x' ? 'vx' : 'vy';
         const t = axis === 'x' ? a.tx : a.ty;
@@ -204,8 +204,15 @@ export function initAgentic(root: HTMLElement) {
         a[v] = (a[v] - omega * temp) * decay;
         a[axis] = t + (change + temp) * decay;
       }
-      drawCursor(g, a.x, a.y, true, n % 3 === 0);
+      drawCursor(g, a.x, a.y, a.job >= 0, a.job >= 0 && n % 3 === 0);
     });
+    if (!running) {
+      g.font = "500 10px 'Geist Mono Variable', ui-monospace, monospace";
+      g.fillStyle = '#5a646d';
+      g.textAlign = 'right';
+      g.fillText(`${agents.length} AGENTS PARKED`, W - 30 - agents.length * dockGap, H - 13);
+      g.textAlign = 'left';
+    }
     // The block in progress gets a dashed outline while the swarm works on it
     if (running && current >= 0) {
       const r = boxes[current];
