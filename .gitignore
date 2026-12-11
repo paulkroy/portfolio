@@ -6,3 +6,6 @@ dist/
 
 # Full-page captures awaiting review
 captures/
+
+# Pyodide runtime, copied and downloaded at build time (scripts/fetch-pyodide.mjs)
+public/pyodide/

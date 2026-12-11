@@ -143,22 +143,21 @@ return KEYS.every((key) => {
   projects.filter((p) => p.data.stack.includes(tool));`,
   },
   studio: {
-    title: 'Two agents, one sandbox',
+    title: 'Python in the browser, in a sandbox',
     body: [
-      'The Worker chains two Claude calls: an art director writes a brief (and, when refining, looks at a snapshot of the current frame), then a creative coder turns it into canvas code. Both stream to the page as server-sent events.',
-      'Model-written code never runs on this site. It runs in an iframe with sandbox="allow-scripts" (an opaque origin with no cookies or storage) and a CSP of default-src \'none\', so it cannot make a single network request. Snapshots come back over postMessage.',
-      'Per-visitor and site-wide rate limits plus a daily cap counted in D1 keep the token bill bounded.',
+      'The Worker chains two Claude calls: an art director writes a brief (and, when refining, looks at a snapshot of the current frame), then a creative coder writes the scene in Python and numpy. Both stream to the page as server-sent events.',
+      'The Python runs on Pyodide, CPython compiled to WebAssembly, served from this site. It runs in a Web Worker inside an iframe with sandbox="allow-scripts" and a CSP that only allows Pyodide\'s own files, so model-written code cannot touch the site or reach the network, and a runaway loop gets stopped.',
+      'render() returns a colour (and a character) per cell; the page draws the grid at whole device pixels with smoothing off, which keeps it crisp.',
     ],
-    file: 'worker/studio.ts',
+    file: 'src/data/studio-runtime.ts',
     lang: 'ts',
-    code: `const director = client.beta.messages.stream({
-  model: MODEL, system: DIRECTOR_PROMPT,
-  output_config: { effort: 'low' },
-  messages: [{ role: 'user', content: [snapshot, idea] }],
-});
-director.on('text', (delta) => send('brief', { delta }));
-const brief = text(await director.finalMessage());
-// ...then the coder streams the sketch the same way`,
+    code: `def _studio_frame(t, cols, rows, mx, my, down):
+    rgb, chars = render(t, cols, rows, mouse)
+    return rgb.tobytes() + chars.tobytes()
+
+// page: one cell = cellPx device pixels, no smoothing
+ctx.imageSmoothingEnabled = false;
+ctx.drawImage(grid, 0, 0, cols * cellPx, rows * cellPx);`,
   },
   header: {
     title: 'Sticky, translucent header',

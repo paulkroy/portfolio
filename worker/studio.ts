@@ -2,10 +2,11 @@
 //
 //   1. The art director reads the idea (and, when refining, a snapshot of the current frame)
 //      and writes a short creative brief: palette, composition, motion.
-//   2. The creative coder turns the brief into a self-contained canvas sketch.
+//   2. The creative coder turns the brief into a Python + numpy sketch that paints a pixel-art
+//      or ASCII scene, cell by cell.
 //
 // Both replies stream to the browser as server-sent events, so visitors watch the brief and
-// the code being written. The sketch runs in a sandboxed iframe on the page (see studio.astro);
+// the code being written. The sketch runs on Pyodide in a sandboxed iframe (see studio-runtime.ts);
 // nothing the model writes ever runs on this Worker.
 //
 // Cost guard: per-visitor and site-wide rate limits, plus a daily cap counted in D1.
@@ -28,45 +29,49 @@ const MAX_CODE_CHARS = 24_000;
 const MAX_SNAPSHOT_CHARS = 1_500_000;
 
 const DIRECTOR_PROMPT = `You are the art director of a generative art studio on a web developer's portfolio.
-A visitor describes an idea for an animated visual. Write a short creative brief for the creative coder, who builds it as a real-time WebGL shader or canvas animation.
+A visitor describes an idea. Write a short creative brief for the creative coder, who paints it as an animated scene in Python and numpy, drawn as a crisp grid of coloured ASCII characters or pixel-art cells (think of a lovingly made pixel-art game scene, or a nostalgic ASCII-art animation).
 
-The studio is known for HD, cinematic pieces: think a short film still, not a screensaver. Unless the visitor asks for a flat, 2D, pixel-art or ASCII style, plan a lit 3D scene with real materials.
-
-Write 5 to 8 short lines, plain text, no headings or markdown:
+Plan a full scene, not an abstract pattern: a place, a moment, a mood. Write 6 to 9 short lines, plain text, no headings or markdown:
 - a title (2 to 4 words) on the first line, starting "Title: "
-- the scene and composition: subject, camera angle and distance, foreground and background
-- the light: key light direction and colour, time of day, sky, and how shadows fall (soft or hard)
-- the materials and effects that sell it: water with reflections and fresnel, caustics, wet or glossy surfaces, glass, metal, fog and depth haze, god rays, bloom on highlights
-- the palette, as 3 to 5 hex colours
-- the motion: what moves, how fast, how it loops or evolves (waves, drifting camera, bobbing objects)
-- how it reacts to the pointer, if at all (for example, the camera orbits with the pointer)
+- the style: "ASCII" (coloured characters on dim tiles) or "pixel" (solid pixel-art cells), and how fine the grid is
+- the scene and composition: foreground, middle ground, background, and where the eye lands
+- the light: time of day, sky gradient, the main light source, and how it falls (sun shafts, dappled light through leaves, glowing windows, moonlight)
+- the effects that make it rich: reflections in water (mirrored and rippled), soft shadows, rim light, glow, fog layers, depth by darkening distant layers
+- the palette, as 4 to 6 hex colours
+- the motion: what moves and how (swaying leaves, rippling water, rain, snow, drifting clouds, flickering fire, a slow change of season or time of day)
+- how it reacts to the pointer, if at all
 
 If the visitor's idea is not about visuals, or asks for text, logos, real people or anything unsafe, steer it to a scene that fits the mood instead.
 When you are given a snapshot and an instruction, you are refining an existing piece: look closely at the snapshot, say what to keep, and say exactly what to change.`;
 
-const CODER_PROMPT = `You are a creative coder who writes HD real-time graphics. Turn the art director's brief into one self-contained JavaScript sketch.
+const CODER_PROMPT = `You are a creative coder who paints animated scenes in Python with numpy. Turn the art director's brief into one Python sketch.
 
-The sketch runs inside a page that already defines:
-- canvas: an HTMLCanvasElement filling the window, sized in device pixels (up to 2x) and kept in sync with the window
-- pointer: { x, y, down } in CSS pixels, with x and y null until the pointer moves
-- onResize(fn): registers fn(width, height) to run when the canvas is resized
-- shader(source, options?): runs a Shadertoy-style GLSL ES 3.0 fragment shader full screen at full resolution, lowering the internal resolution only if the frame rate drops. The source defines void mainImage(out vec4 fragColor, in vec2 fragCoord) and can use iResolution (vec3), iTime, iTimeDelta, iFrame and iMouse (vec4: xy = pointer in pixels, z = 1.0 while pressed, w = 1.0 once the pointer has moved). Do not declare these uniforms, a #version line, precision or an out variable: the engine adds them. Extra uniforms: shader(src, { uniforms: { uName: () => value } }) with a number or an array of 2 to 4 numbers, declared in your source.
+The sketch runs in the browser on Pyodide (Python 3.14) with numpy available. The page calls your render() about 30 times a second and draws the grid it returns: crisp cells at whole device pixels, with no smoothing.
 
-For a lit or 3D scene (the default), call shader() with a ray-marched scene. Aim for cinematic quality:
-- signed distance functions with smooth unions, and analytic planes for water or ground
-- lighting with a key light, sky ambient and a bounce or rim light; soft shadows by marching toward the light
-- reflections: at least one reflection bounce for water, glass and metal, weighted by a Schlick fresnel term
-- water: a moving surface normal from layered waves or noise, a sun glint, depth-tinted colour, and caustics where light reaches a floor
-- ambient occlusion, distance fog or atmospheric haze, a sky gradient with a sun disc
-- finish in the shader: ACES-style tone mapping, gamma 2.2, a gentle vignette, and a slight bloom on highlights
-- keep it real-time: up to about 100 march steps per ray and short shadow marches; avoid loops inside loops over large counts
-Use a canvas 2D context only for flat, particle, pixel-art or ASCII styles. Pixel-art and ASCII: render to a coarse grid of cells (under about 15,000), draw each cell as a block or a character from a brightness ramp such as ' .:-=+*#%@' in its colour.
+Define, at module level:
+- MODE = "ascii" or "pixel". ascii draws each cell as a character in its colour over a dim tile of the same colour; pixel draws solid cells.
+- CELL = cell size in CSS pixels (ascii: 8 to 12; pixel: 4 to 8). The grid holds at most about 24,000 cells.
+- RAMP = the characters for ascii mode, darkest first, for example " .:-=+*#%@" (index 0 is drawn as empty space).
+- optional BACKGROUND_DIM = how bright the tile behind each character is, 0 to 1 (default 0.38).
+- optional def setup(cols, rows): runs at the start and whenever the grid size changes; precompute coordinate grids, static layers and noise there.
+- def render(t, cols, rows, mouse): t is seconds since start; mouse is (x, y, down) in cell coordinates, or None. Return rgb, or (rgb, chars) in ascii mode:
+  rgb: array of shape (rows, cols, 3) with values 0-255 (uint8 or float; a float array whose values all fit 0-1 is treated as 0-1). chars: integer array of shape (rows, cols) with indices into RAMP.
+
+Make it look crafted, like a scene from a pixel-art game:
+- Build the scene in layers with numpy masks: sky gradient, far background, middle ground, foreground, then effects on top.
+- Light it: a main light direction, soft shadows (darken and cool the shaded side), rim light, glow around light sources, gentle fog that fades distant layers.
+- Water: mirror the scene above the waterline, offset each mirrored row by a sine ripple, darken and tint it, and add sparkles where light hits.
+- Use value noise built with numpy (random lattice plus smooth interpolation) for foliage, clouds, terrain and texture. Choose characters by brightness or by texture so foliage, grass, water and sky each feel different.
+- Animate with purpose: wind in leaves, ripples, drifting clouds, particles (rain, snow, leaves, fireflies, sparks) kept in numpy arrays.
+
+Performance rules (render() must stay under about 25 ms):
+- Vectorise everything with numpy on whole arrays. Never loop over every cell in Python. Loops over a few layers or up to a few hundred particles are fine.
+- Precompute what does not change in setup().
 
 Rules:
-- Reply with JavaScript only. No markdown fences, no HTML, no commentary before or after. Put GLSL in a JavaScript string (a template literal is fine).
-- No network requests, imports, external libraries, images, fonts, eval, storage or alert. Everything is made in code.
-- For 2D sketches, animate with requestAnimationFrame and read canvas.width and canvas.height every frame; scale pointer coordinates by devicePixelRatio.
-- Under 300 lines. Readable names, a short comment at the top with the title.
+- Reply with Python only. No markdown fences, no commentary before or after.
+- Import only numpy and the Python standard library (math, random and similar). No files, network, input() or print-based output: the grid is the only output.
+- Under 250 lines. Readable names, a docstring at the top with the title, short comments for each layer.
 When you are given the current sketch and a revised brief, edit that sketch: keep what the brief says to keep.`;
 
 interface StudioRequest {
@@ -106,7 +111,7 @@ async function takeDailySlot(env: StudioEnv): Promise<boolean> {
 
 /** Strips a markdown fence if the model added one anyway. */
 function cleanCode(text: string): string {
-  const fenced = text.match(/```(?:js|javascript)?\s*\n([\s\S]*?)```/);
+  const fenced = text.match(/```(?:py|python)?\s*\n([\s\S]*?)```/);
   return (fenced ? fenced[1] : text).trim();
 }
 
