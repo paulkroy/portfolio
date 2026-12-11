@@ -2,6 +2,8 @@
 // visitors the kind of piece the agents make. Each follows the same contract as the agents'
 // code (see CODER_PROMPT in worker/studio.ts): `canvas`, `pointer` and `onResize` are provided.
 
+import { hdPresets } from './studio-presets-hd';
+
 export interface Preset {
   title: string;
   idea: string;
@@ -305,6 +307,7 @@ function frame(ms) {
 requestAnimationFrame(frame);`;
 
 export const presets: Preset[] = [
+  ...hdPresets,
   { title: 'Lakeside seasons', idea: 'A tree with a swing by a lake, drawn in coloured ASCII characters, drifting from summer to autumn to winter', code: asciiSeasons },
   { title: 'Aurora', idea: 'Northern lights: green, blue and gold curtains of light shimmering over a starry sky', code: aurora },
   { title: 'Amber drift', idea: 'Thousands of amber particles drifting through a slowly turning flow field, leaving soft trails', code: flowField },
@@ -312,6 +315,8 @@ export const presets: Preset[] = [
 ];
 
 export const ideaSuggestions = [
+  'A chrome sphere on a wet black floor in neon rain, with reflections and puddles',
+  'Moonlit ocean waves rolling toward a lighthouse, with foam and fog',
   'A cosy cabin in falling snow, drawn in coloured ASCII characters',
   'Ink drops blooming in water, indigo and coral',
   'A slow-breathing grid of dots that ripples away from my cursor',
