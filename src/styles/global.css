@@ -210,6 +210,7 @@ p { text-wrap: pretty; }
   color: var(--accent-ink);
 }
 .btn--primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn--small { padding: 0.5em 0.9em; font-size: var(--step--1); }
 
 .chips {
   display: flex;
