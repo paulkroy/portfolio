@@ -12,6 +12,25 @@ CELL = 5
 BLOOM = 0.7
 
 SEASON_SECONDS = 11.0
+# Pixel-art palettes, one per season, darkest first; each frame is snapped to them with dithering
+SUMMER = [
+    "#1c230f", "#1f3512", "#254315", "#514030", "#305119", "#385e29", "#446c21", "#6d5d4a",
+    "#537d25", "#3f7e79", "#93765d", "#64922e", "#56909c", "#5ba1b7", "#7ba091", "#79a839",
+    "#87b0a0", "#6cb2c7", "#95c04d", "#87c0cf", "#a0cdd8", "#c2db69", "#bddae0", "#d5f1f1",
+]
+
+AUTUMN = [
+    "#231712", "#352511", "#581d0a", "#43321a", "#4f3d1c", "#732a0e", "#5e4821", "#8e3812",
+    "#6d532b", "#7c622d", "#a74a1d", "#58716c", "#937336", "#c3632d", "#718c86", "#b38449",
+    "#88a196", "#c2935f", "#d8a15f", "#a0b4a5", "#e4b877", "#b8c6b6", "#edcc9a", "#fde4b9",
+]
+
+WINTER = [
+    "#211916", "#3d2f28", "#4e3f39", "#5b504b", "#66605e", "#606e7c", "#826d5f", "#687a8a",
+    "#76838f", "#7e8c99", "#8094a7", "#939a9e", "#819eb9", "#93a6b6", "#a5aeb3", "#91b1c9",
+    "#a7b8c6", "#b2c0cb", "#bdc9d4", "#cad3dc", "#d3dbe2", "#dee6f0", "#ebf4fc", "#fcffff",
+]
+SEASON_PALETTES = [SUMMER, AUTUMN, WINTER]
 FADE = 2.5
 NAMES = ["summer", "autumn", "winter"]
 SEASONS = [
@@ -240,4 +259,6 @@ def render(t, cols, rows, mouse):
     fx.vignette(img, 0.35)
     deg = math.degrees(theta)
     HUD = f"{name:<7}  sparkles {sparkles:>3}   leaves {leaves.count:>3}   flakes {snow.count:>3}   swing {deg:+.1f}°"
-    return fx.finish(img, exposure=1.05, saturation=1.1)
+    # snap to the season's palette; during a crossfade both palettes are allowed, so it blends
+    pal = np.concatenate([fx.palette(SEASON_PALETTES[i]) for i in range(3) if w[i] > 0.04])
+    return fx.quantize(fx.finish(img, exposure=1.05, saturation=1.1), pal, dither=0.45)

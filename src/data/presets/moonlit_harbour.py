@@ -10,6 +10,14 @@ import studio as fx
 MODE = "dots"
 CELL = 5
 BLOOM = 0.85
+
+# Pixel-art palette for this scene, darkest first; each frame is snapped to it with dithering
+PALETTE = [
+    "#070d1e", "#0b1429", "#0e1a34", "#291817", "#12203e", "#172646", "#1b2c4f", "#482b20",
+    "#1f3357", "#263b5f", "#583b2d", "#2d4468", "#334c73", "#3a557b", "#635851", "#465e81",
+    "#576a88", "#627799", "#82786d", "#7487a8", "#8d9bb3", "#aab5c8", "#d5d5d7", "#f7f9f9",
+    "#e8a040", "#ffc870",  # lantern amber, kept by hand
+]
 rng = np.random.default_rng(5)
 
 
@@ -165,4 +173,4 @@ def render(t, cols, rows, mouse):
 
     fx.vignette(img, 0.45)
     HUD = f"night   stars {stars:>3}   glints {glints:>3}   beam {math.degrees(rot) % 360:>5.1f}°   tide {math.sin(t * 0.3):+.2f}"
-    return fx.finish(img, exposure=1.1, saturation=1.05)
+    return fx.quantize(fx.finish(img, exposure=1.1, saturation=1.05), PALETTE, dither=0.5)

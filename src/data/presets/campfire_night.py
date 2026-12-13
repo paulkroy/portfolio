@@ -10,6 +10,14 @@ import studio as fx
 MODE = "dots"
 CELL = 5
 BLOOM = 0.9
+
+# Pixel-art palette for this scene, darkest first; each frame is snapped to it with dithering
+PALETTE = [
+    "#02030b", "#040612", "#0a0c14", "#0a0e23", "#121012", "#1c1513", "#10162a", "#161c38",
+    "#2c1e15", "#1d2541", "#402919", "#55341d", "#433e48", "#6d4223", "#85502a", "#5c617a",
+    "#9e5f30", "#b5713a", "#ce8141", "#e89244", "#f0b159", "#fed451", "#fffc77", "#f9faeb",
+    "#7fd050", "#c8f080",  # firefly green, kept by hand
+]
 rng = np.random.default_rng(3)
 
 
@@ -136,4 +144,4 @@ def render(t, cols, rows, mouse):
 
     fx.vignette(img, 0.5)
     HUD = f"campfire   embers {emb.count:>3}   fireflies {fl.count:>2}   stars {stars:>3}   flame {flick * 100:>3.0f}%"
-    return fx.finish(img, exposure=1.1, saturation=1.1)
+    return fx.quantize(fx.finish(img, exposure=1.1, saturation=1.1), PALETTE, dither=0.45)

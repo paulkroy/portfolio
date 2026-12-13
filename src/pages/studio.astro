@@ -70,7 +70,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
         <div class="panel agents" aria-live="polite">
           <div class="agent" id="agent-director">
             <h2 class="mono label"><span class="dot"></span>Art director</h2>
-            <p class="brief" id="brief">{presets[0].idea}</p>
+            <p class="brief" id="brief">{presets[0].brief}</p>
           </div>
           <div class="agent" id="agent-coder">
             <h2 class="mono label"><span class="dot"></span>Creative coder</h2>
@@ -173,7 +173,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
   const historyEl = $<HTMLUListElement>('history');
   const historyPanel = $<HTMLElement>('history-panel');
 
-  let current: Piece = { title: presets[0].title, idea: presets[0].idea, brief: presets[0].idea, code: presets[0].code };
+  let current: Piece = { title: presets[0].title, idea: presets[0].idea, brief: presets[0].brief, code: presets[0].code };
   let generated = false;
   let autoFixes = 0; // automatic fixes left for the piece on stage
   let pendingFixes = 0; // fixes left after the one in flight
@@ -507,7 +507,7 @@ import { presets, ideaSuggestions } from '../data/studio-presets';
       // A preset can be refined by the agents like any other piece.
       generated = true;
       refineWrap.hidden = false;
-      play({ title: p.title, idea: p.idea, brief: p.idea, code: p.code });
+      play({ title: p.title, idea: p.idea, brief: p.brief, code: p.code });
       updateButton();
     });
   });
