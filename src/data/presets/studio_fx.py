@@ -418,3 +418,199 @@ def finish(img, exposure=1.0, gamma=1.0, saturation=1.0):
     if gamma != 1.0:
         x = np.maximum(x, 0.0) ** (1.0 / gamma)
     return (np.clip(x, 0.0, 1.0) * 255.0).astype(np.uint8)
+
+
+# ---------------------------------------------------------------- pixel art: palettes, ramps, dithering
+
+# Named palettes written for the Studio. Each is built from short hue-shifted ramps (shadows lean
+# cool, highlights lean warm), darkest first within each ramp. fx.palette(name) returns one.
+PALETTES = {
+    "dusk_sea": ("sunset over the sea: violet sky, coral sun, teal water", ['#01032f', '#2d2761', '#67518a', '#a182aa', '#7f213f', '#c55453', '#fe9670', '#ffe1ae', '#03263e', '#1e556a', '#4f8891', '#8fbab8']),
+    "neon_rain": ("rainy city at night: ink blues, magenta and cyan signs", ['#000110', '#0d172f', '#2f324c', '#555065', '#6d0076', '#e0409a', '#ffb1b8', '#17709d', '#30c8e0', '#baffff', '#cb8754', '#fff5b9']),
+    "winter_cabin": ("snowy night: blue snow, warm window light, pine green", ['#020a2e', '#293c6a', '#527aa2', '#8fbad1', '#a14c2b', '#f0a040', '#fff4af', '#001c1a', '#2e5040', '#788572']),
+    "koi_garden": ("Japanese garden: moss, blossom pink, koi orange, pond teal", ['#002d1a', '#2b5933', '#6d8656', '#afb38b', '#9c6a92', '#f0a0b8', '#ffe9e2', '#b4424c', '#fabd75', '#00293a', '#2a6a70', '#86aba2']),
+    "autumn_lake": ("autumn afternoon: rust leaves, gold light, slate water", ['#500010', '#902d1c', '#c56f3c', '#ebb67f', '#aa6026', '#e8b040', '#fff5b1', '#1c283a', '#4a6878', '#93acaf', '#311917', '#7a6f5e']),
+    "moon_harbour": ("moonlit harbour: deep navy, silver moon, amber lanterns", ['#000010', '#081639', '#343a61', '#686281', '#a2acc3', '#f9f6ff', '#a4542e', '#e8a040', '#fff5b2', '#162036', '#59767c']),
+    "campfire": ("night forest fire: ember reds, flame yellow, smoky blues", ['#440012', '#81061a', '#b44f2b', '#d59361', '#c47530', '#f8c040', '#fff4ab', '#030613', '#20283a', '#4f4d5b', '#112b1e', '#686854']),
+    "forest_dawn": ("misty forest at dawn: sage greens, peach sky, lilac mist", ['#00261c', '#205339', '#61805c', '#a2ae8d', '#ab716f', '#f0b090', '#fff4cf', '#4f5c80', '#9a90c0', '#e5ceeb']),
+    "desert_noon": ("desert under strong sun: sand, terracotta, hard blue sky", ['#8c5037', '#c08451', '#e9c081', '#fff6c4', '#600e23', '#b05030', '#dcaa79', '#2f4882', '#4a90d0', '#97ddf6']),
+    "aurora": ("polar night: aurora greens and violets over snow", ['#00000f', '#101a38', '#423e55', '#008c83', '#40e0a0', '#d9ffc3', '#383299', '#a060e0', '#faadf1', '#b6becd', '#ecfcff']),
+    "sakura": ("spring blossom: soft pinks, fresh greens, pale sky", ['#8b5685', '#c87ca3', '#ffacbd', '#ffe5e1', '#006e4a', '#78b060', '#e8ecad', '#7c8cad', '#a0c8e8', '#dbffff']),
+    "storm": ("storm at sea: slate greys, steel blue, lightning white", ['#050810', '#272e39', '#505b65', '#808c91', '#1e2a46', '#4a6a8a', '#8fb0bd', '#d1d7e4', '#f0faff']),
+    "candlelight": ("cosy interior: deep browns, candle gold, wine red", ['#130103', '#371915', '#593e30', '#786656', '#b16833', '#f0b850', '#fff5b4', '#430027', '#902838', '#bc7b61']),
+    "deep_space": ("space: black-violet, nebula magenta, star blue-white", ['#000009', '#140c28', '#382a3b', '#530270', '#c040a0', '#ffa5bd', '#143188', '#5070e0', '#c4b1ff', '#d3d9e5', '#fbf6ff']),
+    "meadow": ("summer meadow: grass greens, wildflower yellow, sky blue", ['#00522e', '#2e823b', '#88af58', '#d6dc95', '#859f35', '#f0d040', '#fff4a7', '#4b649b', '#60a8e0', '#aaedff']),
+    "city_night": ("city skyline at night: navy, window gold, red beacons", ['#00000c', '#09132a', '#2b2e46', '#504b5f', '#bb7844', '#f0c060', '#fff5b9', '#9a1a55', '#f09761', '#45567b', '#b2aacc']),
+}
+
+_LAB_CACHE = {}
+_BAYER4 = (np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], np.float32) + 0.5) / 16.0
+_M1 = np.array([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566],
+                [0.0883024619, 0.2817188376, 0.6299787005]], np.float32)
+_M2 = np.array([[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099],
+                [0.0259040371, 0.7827717662, -0.8086757660]], np.float32)
+_M1I = np.linalg.inv(_M1).astype(np.float32)
+_M2I = np.linalg.inv(_M2).astype(np.float32)
+
+
+def oklab(c):
+    """sRGB 0..1 colours (any shape ending in 3) -> OKLab, where distances match how different colours look."""
+    c = np.clip(np.asarray(c, np.float32), 0.0, 1.0)
+    lin = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    return np.cbrt(lin @ _M1.T) @ _M2.T
+
+
+def from_oklab(lab):
+    """OKLab -> sRGB 0..1."""
+    lin = np.clip((np.asarray(lab, np.float32) @ _M2I.T) ** 3 @ _M1I.T, 0.0, 1.0)
+    return np.where(lin <= 0.0031308, lin * 12.92, 1.055 * lin ** (1 / 2.4) - 0.055).astype(np.float32)
+
+
+def palette(name):
+    """A named palette (see fx.PALETTES) or a list of colours -> (n, 3) float array 0..1."""
+    if isinstance(name, str):
+        key = name.strip().lower().replace(" ", "_").replace("-", "_")
+        if key not in PALETTES:
+            raise ValueError(f"unknown palette {name!r}; choose one of: {', '.join(PALETTES)}")
+        name = PALETTES[key][1]
+    if isinstance(name, np.ndarray) and name.ndim == 2:
+        return np.asarray(name, np.float32) if name.max() <= 1.0 else name.astype(np.float32) / 255.0
+    return np.stack([rgb(c) for c in name])
+
+
+def ramp(colour, steps=4, shift=25.0, contrast=0.55):
+    """A hue-shifted ramp around one colour, darkest first: shadows turn towards blue, highlights
+    towards warm yellow, instead of only getting darker or lighter. shift is in degrees of hue;
+    contrast is the lightness span (0..1). Returns (steps, 3) floats, usable with fx.gradient-style
+    lookups, fx.cycle or as a palette."""
+    L, a, b = oklab(rgb(colour))
+    C = math.hypot(float(a), float(b))
+    H = math.degrees(math.atan2(float(b), float(a))) % 360.0
+    out = []
+    for i in range(max(int(steps), 1)):
+        k = (i / (steps - 1)) * 2.0 - 1.0 if steps > 1 else 0.0  # -1 darkest .. 1 lightest
+        target = 85.0 if k > 0 else 265.0
+        d = ((target - H + 180.0) % 360.0) - 180.0
+        h = math.radians(H + max(-abs(k) * shift, min(abs(k) * shift, d)))
+        c = C * (1.0 - (0.35 if k > 0 else 0.15) * abs(k))
+        li = min(max(float(L) + k * contrast * 0.5, 0.04), 0.98)
+        out.append([li, c * math.cos(h), c * math.sin(h)])
+    return from_oklab(np.array(out, np.float32))
+
+
+def quantize(img, pal, dither=0.5, amount=1.0):
+    """Snap every cell to the nearest palette colour (judged in OKLab, by eye), with ordered Bayer
+    dithering so gradients like skies turn into a crisp pixel-art pattern instead of bands.
+    pal is a palette name, a list of colours or an (n, 3) array; dither 0..1; amount 0..1 blends
+    back towards the original. Works on float images or on the uint8 from fx.finish() and returns
+    the same kind, so `return fx.quantize(fx.finish(img), "dusk_sea")` is the usual last line."""
+    was_uint8 = isinstance(img, np.ndarray) and img.dtype == np.uint8
+    src = np.clip(image(img), 0.0, 1.0)
+    key = id(pal) if not isinstance(pal, str) else pal
+    if key not in _LAB_CACHE or isinstance(pal, (list, tuple, np.ndarray)):
+        cols = palette(pal)
+        _LAB_CACHE[key] = (cols, oklab(cols))
+    cols, plab = _LAB_CACHE[key]
+    lab = oklab(src)
+    if dither:
+        rows, ncols = src.shape[:2]
+        b = np.tile(_BAYER4, (rows // 4 + 1, ncols // 4 + 1))[:rows, :ncols]
+        lab[..., 0] += (b - 0.5) * 0.12 * float(dither)
+    w = np.array([1.6, 1.0, 1.0], np.float32)  # lightness matters most for readable shapes
+    flat = (lab * w).reshape(-1, 3)
+    pw = plab * w
+    # nearest colour by |x - p|^2 = |p|^2 - 2 x.p (+ |x|^2, the same for every p): one small matmul
+    d = (pw * pw).sum(-1)[None, :] - 2.0 * (flat @ pw.T)
+    out = cols[np.argmin(d, axis=-1)].reshape(src.shape)
+    if amount < 1.0:
+        out = src + (out - src) * float(amount)
+    return (out * 255.0 + 0.5).astype(np.uint8) if was_uint8 else out
+
+
+def cycle(k, colours, t, speed=1.0):
+    """Palette cycling: colours flow through k (a 0..1 array) over time, like classic animated
+    fire, waterfalls, neon and twinkling stars. colours: a palette name, ramp or list. Returns
+    k.shape + (3,)."""
+    cols = palette(colours)
+    n = len(cols)
+    idx = np.floor((_squeeze(k) + t * speed) * n).astype(np.int64) % n
+    return cols[idx]
+
+
+def step(t, fps=12.0):
+    """Holds time on a frame rate, so motion moves in crisp pixel-art steps (12 = on twos-ish)."""
+    return math.floor(t * fps) / fps
+
+
+def outline(img, mask, colour="#000000", width=1, inside=False):
+    """Draws a 1-cell (or width-cell) outline around a shape mask, outside it by default."""
+    img = image(img)
+    m = field(mask, img.shape) > 0.5
+    grown = m.copy()
+    for _ in range(max(int(width), 1)):
+        g = grown.copy()
+        g[1:] |= grown[:-1]; g[:-1] |= grown[1:]; g[:, 1:] |= grown[:, :-1]; g[:, :-1] |= grown[:, 1:]
+        grown = g
+    if inside:
+        shrunk = m.copy()
+        for _ in range(max(int(width), 1)):
+            s = shrunk.copy()
+            s[1:] &= shrunk[:-1]; s[:-1] &= shrunk[1:]; s[:, 1:] &= shrunk[:, :-1]; s[:, :-1] &= shrunk[:, 1:]
+            shrunk = s
+        ring = m & ~shrunk
+    else:
+        ring = grown & ~m
+    img[ring] = rgb(colour)
+    return img
+
+
+def polygon(cols, rows, points):
+    """(rows, cols) bool mask of a filled polygon, points = [(x, y), ...] in cell coordinates
+    (roofs, mountains, boats, sails, buildings)."""
+    X, Y, _, _ = grid(cols, rows)
+    px, py = X + 0.5, Y + 0.5
+    inside = np.zeros((rows, cols), bool)
+    pts = [(float(x), float(y)) for x, y in points]
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
+        if y0 == y1:
+            continue
+        crosses = (py >= min(y0, y1)) & (py < max(y0, y1))
+        xc = x0 + (py - y0) * (x1 - x0) / (y1 - y0)
+        inside ^= crosses & (px < xc)
+    return inside
+
+
+def stamp(img, sprite, x, y, colours, scale=1, flip=False, alpha=1.0):
+    """Draws a small hand-made sprite. sprite is a list of strings, one per row, where "." is
+    transparent and every other character is a key in colours, for example
+        BIRD = ["k...k", ".k.k.", "..k.."]; fx.stamp(img, BIRD, x, y, {"k": "#101820"})
+    x, y is the top-left cell; scale repeats each pixel; flip mirrors it. Off-canvas parts are cut."""
+    img = image(img)
+    rows, cols = img.shape[:2]
+    s = max(int(scale), 1)
+    x0, y0 = int(round(x)), int(round(y))
+    lut = {ch: rgb(c) for ch, c in colours.items()}
+    for r, line_ in enumerate(sprite):
+        if flip:
+            line_ = line_[::-1]
+        for c, ch in enumerate(line_):
+            if ch == "." or ch == " " or ch not in lut:
+                continue
+            ya, xa = y0 + r * s, x0 + c * s
+            yb, xb = min(ya + s, rows), min(xa + s, cols)
+            ya, xa = max(ya, 0), max(xa, 0)
+            if ya < yb and xa < xb:
+                img[ya:yb, xa:xb] = img[ya:yb, xa:xb] * (1.0 - alpha) + lut[ch] * alpha
+    return img
+
+
+def parallax(layer, offset):
+    """Scrolls a layer sideways by offset cells (fractions blend smoothly), wrapping around, for
+    depth: far layers move slowly and near layers faster, e.g. parallax(hills, t * 0.5)."""
+    a = np.asarray(layer, np.float32)
+    n = a.shape[1]
+    o = float(offset) % n
+    i = int(o)
+    f = o - i
+    a0 = np.roll(a, -i, axis=1)
+    return a0 + (np.roll(a0, -1, axis=1) - a0) * f if f else a0
