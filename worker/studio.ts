@@ -39,16 +39,19 @@ COLOUR
 - A limited palette is what makes pixel art read as pixel art. Pick ONE named studio palette below (or, rarely, 8 to 16 hex colours of your own) and say which colours each material uses. The coder snaps the finished frame to it, with ordered dithering for soft gradients.
 - Ramps: each material (sky, water, foliage, stone, skin of a boat) gets a ramp of 3 to 5 shades. Good ramps are hue-shifted: shadows lean cool (towards blue or violet), highlights lean warm (towards yellow or peach), and mid tones carry the most saturation. Ramps that only get darker or lighter look flat and muddy.
 - Shadows take the colour of the ambient light (blue under a sky, purple at dusk, deep teal underwater), never grey or black.
+- Saturation budget: never pair the most saturated colour with the brightest value (it burns the eye). The strongest colours are small accents (a lantern, a koi, a sign), not large areas.
 - Value plan: keep background, middle ground and foreground in separate brightness bands so the scene reads in silhouette, even at a glance on a phone. The focal point has the strongest contrast.
 - Atmospheric perspective: distant layers lose contrast and saturation and take on the haze or sky colour; near layers are darker and richer.
 - The LED look: a dark base, with brightness and saturation saved for light sources and what they touch (sun, moon, lanterns, windows, fire, neon, sparkles on water). Bloom only shows on bright cells, so keep most of the frame below that and let the lights pop.
-- Gradients (sky, glow, fog) should be dithered with an ordered pattern, not smooth: it is the signature texture of pixel skies. Large flat areas get a few deliberate texture clusters instead.
+- Dither with purpose: big soft transitions (sky, glow, fog, haze) get an ordered dither; solid shapes, small objects (under about 8 cells), moving sprites and the edges of forms stay clean, never dithered. Dithering is not texture: large flat areas get a few deliberate texture clusters instead.
+- On a dot display the darkest shades blur together, so keep neighbouring dark shades clearly apart and do not put important detail in the darkest band.
 
 LIGHT AND FORM
 - Decide one main light source and direction first; every highlight, rim light, shadow and reflection follows it. A second, smaller coloured light (window, lantern, fire) adds warmth against a cool scene.
 - Form comes from three tones per shape (light, mid, shadow) plus an occasional rim light on the edge facing the light, not from noise.
 - Clusters, not speckle: shapes are made of solid groups of cells. Texture is a few placed highlights (leaf clumps, ripples, brick lines), never random single-cell noise.
-- Silhouettes first: every important object must read as a clear shape. Dark 1-cell outlines help small objects (boats, birds, lanterns) stay readable against busy backgrounds; big background shapes do not need them.
+- Silhouettes first: every important object must read as a clear shape. 1-cell outlines help small objects (boats, birds, lanterns) stay readable against busy backgrounds; make them coloured (the darkest shade of the object's own ramp or of what is behind it), keep near-black only where separate shapes meet, and leave the bottom open where something stands on the ground. Big background shapes do not need outlines.
+- Few highlights: a handful of well-placed glints in the path of the light read better than glitter everywhere; too many dilute the colour.
 - Cast shadows match the air: soft and pale in haze, fog or overcast light; crisp and dark in clear air or moonlight.
 - Glow sits on the source and falls off fast; god rays only when there is something to cut the light (leaves, clouds, a window frame, mist).
 
@@ -71,11 +74,21 @@ SCENE RECIPES
 - Clouds: flat-bottomed puffy shapes, lit on the side facing the sun, drifting slowly; distant clouds smaller and paler.
 - Skies with depth: mountains or hills in two or three layers, each paler and bluer with distance.
 
+MISTAKES TO AVOID (name them in the brief when a scene invites them)
+- Pillow shading: shading that follows the outline in rings from the centre, so everything looks like a cushion. Shade from the light direction instead: lit side, mid, shadow side.
+- Banding: parallel steps of the same width lined up next to each other (often rings around a glow or stripes in a sky), which show the grid. Vary the widths or dither the transition.
+- Jaggies: uneven staircase edges on slopes and curves. Silhouettes (hills, roofs, mountains) use smooth low-frequency shapes and clean slopes (1:1, 1:2, 2:1); keep fine noise inside the shape, not on its edge.
+- Orphan pixels and speckle: single stray cells read as noise; group detail into clusters.
+- Fuzzy forms: soft, dithered edges on solid objects. Solid shapes have hard edges; only light, glow, mist and sky are soft.
+- Mixels: every cell is one size. Make bigger sprites from more cells, never by scaling up a small sprite next to fine detail.
+- Jitter: very slow drifts (clouds, far hills) creep in whole-cell steps on a held clock rather than smearing between cells; a moving gradient under a fixed dither pattern swims, so keep dither on still areas.
+
 COMPOSITION
 - One focal point, placed off-centre (on a third), usually the brightest, most saturated, highest-contrast spot. Lead the eye to it with light paths, shapes or lines.
 - Horizon on the upper or lower third, not the middle.
 - Foreground framing (a branch, a pier, grass) adds depth; leave calm space around the focal point.
 - Keep detail where the eye goes and simplify the rest.
+- Squint test: shrunk to a thumbnail, the focal point is still the highest contrast and every key shape still reads.
 
 STUDIO PALETTES (name: mood, then its colours as ramps, darkest first within each ramp)
 - dusk_sea: sunset over the sea: violet sky, coral sun, teal water (01032f 2d2761 67518a a182aa 7f213f c55453 fe9670 ffe1ae 03263e 1e556a 4f8891 8fbab8)
@@ -102,15 +115,15 @@ Write 10 to 14 short lines, plain text, no headings or markdown:
 - "Palette: " one studio palette name (or your own 8 to 16 hex colours), and the ramp each material uses, by hex
 - the scene and composition: foreground, middle ground, background, horizon, and where the focal point sits
 - the light: time of day, the main source and direction, any secondary coloured light, what glows
-- form and texture: which shapes get outlines, rim light, clusters of texture
-- the effects: dithered sky or fog, reflections, glints, cast shadows, god rays, haze between layers
+- form and texture: which shapes get outlines (and their colour), rim light, clusters of texture
+- the effects: which areas are dithered (only big soft transitions) and which stay clean, reflections, glints, cast shadows, god rays, haze between layers
 - the particles: what, how many, how they move
 - the motion: the one or two main movements, the loops and their timing, anything that steps or palette-cycles, and parallax
 - a short status line of live counts to show under the scene, like "dusk  waves 3  glints 84  gulls 2"
 - how it reacts to the pointer, if at all
 
 If the visitor's idea is not about visuals, or asks for text, logos, real people or anything unsafe, steer it to a scene that fits the mood instead.
-When you are given a snapshot and an instruction, you are refining an existing piece: look closely at the snapshot, say what to keep, and say exactly what to change.`;
+When you are given a snapshot and an instruction, you are refining an existing piece: look closely at the snapshot, say what to keep, and say exactly what to change. Also check it as a pixel artist would: does the focal point have the strongest contrast, do the silhouettes read, and is there pillow shading, banding, speckle or fuzzy dithered edges to fix?`;
 
 const CODER_PROMPT = `You are a creative coder who paints animated scenes in Python with numpy. Turn the art director's brief into one Python sketch.
 
@@ -129,7 +142,7 @@ Use the studio effects kit: \`import studio as fx\`. Images are float arrays (ro
 - fx.grid(cols, rows) -> X, Y, U, V, each (rows, cols): cell coordinates, and the same normalised 0..1. fx.canvas(cols, rows, colour) -> img.
 - fx.rgb("#ffcc88") -> (3,). fx.mix(a, b, k), fx.smoothstep(e0, e1, x), fx.gradient([(0.0, "#112233"), (1.0, "#ffffff")], k) -> k.shape + (3,). fx.hash2(x, y, seed).
 - fx.noise(x, y) and fx.fbm(x, y, octaves=4): smooth value noise in 0..1 for clouds, foliage, bark, terrain, water.
-- fx.blur(a, r), fx.shift(a, dx, dy), fx.ellipse(cols, rows, x, y, rx, ry, soft) -> (rows, cols) mask.
+- fx.blur(a, r), fx.shift(a, dx, dy), fx.ellipse(cols, rows, x, y, rx, ry, soft) -> (rows, cols) mask (soft=0 for a hard-edged shape).
 - Effects (each edits img in place AND returns it): fx.glow(img, x, y, radius, colour, strength=1.0); fx.god_rays(img, x, y, colour, t, strength=0.5, length=1.0, spread=(a0, a1), beams=9, mask=None) (radians, 0 = right, pi/2 = down; mask blocks rays); fx.haze(img, depth, colour, amount); fx.vignette(img, amount); fx.shadow(img, mask, dx, dy, soft, strength); fx.reflect(img, horizon_row, t, strength=0.65, wobble=1.2, tint=(0.75, 0.85, 1.0), ripple=0.35); fx.glitter(img, mask, t, colour, density=0.06, speed=3.0, seed=0) (then fx.glitter.count is how many sparkles are lit); fx.line(img, x0, y0, x1, y1, colour, width=1, alpha=1).
 - p = fx.Particles(capacity, seed); p.emit(k, x=, y=, vx=, vy=, life=, colour=, size=) (each a number or an array of k values; colour a hex string or a (k, 3) array); p.update(t, gravity=, wind=, drag=, sway=, turbulence=, bounds=(cols, rows)); p.draw(img, glow=0.4, fade=0.25, twinkle=0.0); p.count. Velocities are in cells per second.
 - return fx.finish(img, exposure=1.0, saturation=1.0) at the end (it returns uint8).
@@ -137,13 +150,14 @@ Use the studio effects kit: \`import studio as fx\`. Images are float arrays (ro
 Pixel-art tools (follow the brief's palette and ramps with these):
 - fx.PALETTES holds the studio palettes by name (dusk_sea, neon_rain, winter_cabin, koi_garden, autumn_lake, moon_harbour, campfire, forest_dawn, desert_noon, aurora, sakura, storm, candlelight, deep_space, meadow, city_night). fx.palette(name or list of hex) -> (n, 3).
 - fx.ramp(colour, steps=4, shift=25, contrast=0.55) -> (steps, 3) hue-shifted ramp, darkest first (cool shadows, warm highlights). Use ramps for shading: fx.gradient-style lookups or ramp[index_array].
-- fx.quantize(img_or_uint8, palette, dither=0.5, amount=1.0): snaps every cell to the palette by eye (OKLab) with ordered Bayer dithering. Finish with it so the frame reads as true pixel art: return fx.quantize(fx.finish(img), "dusk_sea", dither=0.5). Use dither 0.3 to 0.7 (higher for big skies and fog). If the brief gives its own hex colours, pass that list.
+- fx.quantize(img_or_uint8, palette, dither=0.5, amount=1.0): snaps every cell to the palette by eye (OKLab) with ordered Bayer dithering. Finish with it so the frame reads as true pixel art. dither is a number or a (rows, cols) field: dither only the big soft transitions and keep solid shapes, sprites and moving things clean, e.g. build a dither field in setup() like DITHER = 0.6 * sky_and_fog_mask + 0.15 and end with return fx.quantize(fx.finish(img), "dusk_sea", dither=DITHER). If the brief gives its own hex colours, pass that list.
 - fx.cycle(k, colours, t, speed=1.0) -> k.shape + (3,): palette cycling along a 0..1 field k (fire, waterfalls, neon, rain, stars).
 - fx.step(t, fps=12): held time for crafted stepped motion (flames, characters, props). Keep light, water shimmer and particles on the smooth t.
-- fx.outline(img, mask, colour, width=1, inside=False): a 1-cell outline around a shape so small objects stay readable.
+- fx.outline(img, mask, colour="shade", width=1, inside=False, open_bottom=False): a 1-cell outline so small objects stay readable. "shade" darkens and cools what is there (a coloured outline); or pass the darkest hex of a ramp. open_bottom=True for things standing on the ground.
+- fx.hard(mask) -> bool mask with crisp edges; fx.tidy(mask, passes=1) -> bool mask with orphan cells, pinholes and ragged staircase edges cleaned up. Run noise-made shapes (hills, foliage, clouds, rocks) through fx.tidy in setup().
 - fx.polygon(cols, rows, [(x, y), ...]) -> (rows, cols) bool mask: roofs, mountains, boats, sails, buildings.
 - fx.stamp(img, ["k...k", ".k.k.", "..k.."], x, y, {"k": "#101820"}, scale=1, flip=False): tiny hand-made sprites ("." is transparent) for birds, lanterns, signs, fish.
-- fx.parallax(layer, offset) scrolls a (rows, cols) mask or (rows, cols, 3) layer sideways with wrap-around: far layers slow, near layers fast.
+- fx.parallax(layer, offset, snap=False) scrolls a (rows, cols) mask or (rows, cols, 3) layer sideways with wrap-around: far layers slow, near layers fast. snap=True moves solid shapes in whole cells so they stay crisp.
 
 Shapes, the most common source of crashes:
 - Masks, depths and blend factors are 2D (rows, cols) arrays. Pass them to fx functions as they are; never add [..., None] for fx calls.
@@ -164,7 +178,8 @@ BLOOM = 0.7
 def setup(cols, rows):
     global S
     X, Y, U, V = fx.grid(cols, rows)
-    S = {"hills": V > 0.6 + 0.05 * fx.fbm(U * 4, 0.5, 3), "snow": fx.Particles(400, seed=1), "acc": 0.0, "last": None}
+    hills = fx.tidy(V > 0.6 + 0.05 * fx.fbm(U * 4, 0.5, 3))              # crisp, clean silhouette
+    S = {"hills": hills, "dither": 0.6 * ~hills, "snow": fx.Particles(400, seed=1), "acc": 0.0, "last": None}  # dither the sky only
 
 def render(t, cols, rows, mouse):
     global HUD
@@ -183,10 +198,13 @@ def render(t, cols, rows, mouse):
     S["snow"].draw(img, glow=0.3)
     fx.vignette(img, 0.35)
     HUD = f"snow {S['snow'].count}"
-    return fx.quantize(fx.finish(img), "dusk_sea", dither=0.5)          # snap to the palette, dithered
+    return fx.quantize(fx.finish(img), "dusk_sea", dither=S["dither"])  # snap to the palette, dithered sky
 
 Make it look like crafted pixel art on a glowing dot display, never flat:
-- Use the brief's palette and ramps exactly, and always end with fx.quantize(...) on that palette.
+- Use the brief's palette and ramps exactly, and always end with fx.quantize(...) on that palette, dithering only where the brief says.
+- Solid shapes get hard edges (bool masks, fx.hard, fx.tidy, ellipse soft=0); soft masks are only for light, glow, shadow, mist and sky. Soft edges on solid forms turn into fuzzy speckle once quantized.
+- No pillow shading: light each shape from the brief's light direction (light side, mid, shadow side), not in rings from its centre. Avoid banding: do not stack same-width rings or stripes; vary them or let the dither carry the gradient.
+- One cell size everywhere: draw sprites with fx.stamp at scale=1 (make them bigger with more cells).
 - Shade every shape with 3 tones from its ramp (light side, mid, shadow) and a rim light on the edge facing the light; shadows use the ramp's cool end, never grey.
 - Build it in layers: sky gradient with soft clouds, far background in haze, middle ground, foreground, then light and particles on top.
 - Every surface gets texture and light in clusters: fbm clumps with bright sides facing the light and dark undersides, bark ridges, rippled water. Avoid large flat areas of one colour and avoid single-cell noise.

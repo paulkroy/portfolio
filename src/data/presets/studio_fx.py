@@ -402,10 +402,43 @@ def line(img, x0, y0, x1, y1, colour, width=1.0, alpha=1.0):
 
 
 def ellipse(cols, rows, x, y, rx, ry, soft=1.0):
-    """0..1 mask of a soft ellipse (shadows, puddles, moons)."""
+    """0..1 mask of an ellipse. soft is the edge width in cells: keep it for light, glow and
+    shadows; soft=0 gives a hard-edged shape (moons, puddles, windows) that stays crisp."""
     X, Y, _, _ = grid(cols, rows)
+    if soft <= 0:  # cell centres inside the ellipse
+        d = np.sqrt(((X + 0.5 - x) / max(rx, 1e-3)) ** 2 + ((Y + 0.5 - y) / max(ry, 1e-3)) ** 2)
+        return (d <= 1.0).astype(np.float32)
     d = np.sqrt(((X - x) / max(rx, 1e-3)) ** 2 + ((Y - y) / max(ry, 1e-3)) ** 2)
     return 1.0 - smoothstep(1.0 - soft / max(rx, 1.0), 1.0, d)
+
+
+def hard(mask, threshold=0.5):
+    """A soft 0..1 mask as a crisp bool shape. Solid forms (hills, trunks, roofs, boats) should
+    have hard edges: soft edges turn into fuzzy dithered speckle once the frame is quantized."""
+    a = _squeeze(mask)
+    if a.ndim == 3 and a.shape[-1] == 3:
+        a = a.mean(axis=-1)
+    return a > threshold
+
+
+def _neighbours(m):
+    """How many of the 8 neighbours of each cell are set in the bool mask m."""
+    p = np.pad(m.astype(np.int8), 1)
+    r, c = m.shape
+    return sum(p[1 + dy:1 + dy + r, 1 + dx:1 + dx + c] for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx)
+
+
+def tidy(mask, passes=1):
+    """Cleans a bool shape the way a pixel artist would: removes orphan cells and 1-cell spurs,
+    fills pinholes, and evens out ragged staircase edges (jaggies) on noise-made silhouettes.
+    Use it on masks built from fbm or thresholds before shading them."""
+    m = hard(mask)
+    for _ in range(max(int(passes), 1)):
+        n = _neighbours(m)
+        m = np.where(m, n >= 2, n >= 6)
+        n = _neighbours(m)
+        m = np.where(m, n >= 3, n >= 5)
+    return m
 
 
 def finish(img, exposure=1.0, gamma=1.0, saturation=1.0):
@@ -501,7 +534,9 @@ def ramp(colour, steps=4, shift=25.0, contrast=0.55):
 def quantize(img, pal, dither=0.5, amount=1.0):
     """Snap every cell to the nearest palette colour (judged in OKLab, by eye), with ordered Bayer
     dithering so gradients like skies turn into a crisp pixel-art pattern instead of bands.
-    pal is a palette name, a list of colours or an (n, 3) array; dither 0..1; amount 0..1 blends
+    pal is a palette name, a list of colours or an (n, 3) array; dither 0..1, or a (rows, cols)
+    field to dither only where it helps (big skies, glows, fog) and keep small objects, sprites
+    and moving things clean, e.g. dither=0.6 * sky_mask; amount 0..1 blends
     back towards the original. Works on float images or on the uint8 from fx.finish() and returns
     the same kind, so `return fx.quantize(fx.finish(img), "dusk_sea")` is the usual last line."""
     was_uint8 = isinstance(img, np.ndarray) and img.dtype == np.uint8
@@ -512,10 +547,11 @@ def quantize(img, pal, dither=0.5, amount=1.0):
         _LAB_CACHE[key] = (cols, oklab(cols))
     cols, plab = _LAB_CACHE[key]
     lab = oklab(src)
-    if dither:
+    if np.any(np.asarray(dither) != 0):
         rows, ncols = src.shape[:2]
         b = np.tile(_BAYER4, (rows // 4 + 1, ncols // 4 + 1))[:rows, :ncols]
-        lab[..., 0] += (b - 0.5) * 0.12 * float(dither)
+        k = float(dither) if np.ndim(dither) == 0 else field(dither, src.shape)
+        lab[..., 0] += (b - 0.5) * 0.12 * k
     w = np.array([1.6, 1.0, 1.0], np.float32)  # lightness matters most for readable shapes
     flat = (lab * w).reshape(-1, 3)
     pw = plab * w
@@ -542,8 +578,12 @@ def step(t, fps=12.0):
     return math.floor(t * fps) / fps
 
 
-def outline(img, mask, colour="#000000", width=1, inside=False):
-    """Draws a 1-cell (or width-cell) outline around a shape mask, outside it by default."""
+def outline(img, mask, colour="shade", width=1, inside=False, open_bottom=False):
+    """Draws a 1-cell (or width-cell) outline around a shape mask, outside it by default.
+    colour="shade" (the default) darkens and cools what is already there, a coloured outline
+    that keeps the scene's hues; pass a hex (the darkest colour of a ramp) for a fixed line, and
+    keep near-black only where separate shapes meet. open_bottom=True leaves the bottom edge
+    open, for things standing on the ground, so they do not look like they float."""
     img = image(img)
     m = field(mask, img.shape) > 0.5
     grown = m.copy()
@@ -560,7 +600,17 @@ def outline(img, mask, colour="#000000", width=1, inside=False):
         ring = m & ~shrunk
     else:
         ring = grown & ~m
-    img[ring] = rgb(colour)
+    if open_bottom:
+        up = np.zeros_like(m)
+        up[1:] = m[:-1]       # the cell above is inside the shape
+        down = np.zeros_like(m)
+        down[:-1] = m[1:]     # the cell below is inside the shape
+        ring &= ~up if not inside else down
+    if isinstance(colour, str) and colour.strip().lower() in ("shade", "auto"):
+        cool = np.array([0.55, 0.6, 0.95], np.float32)  # darker and towards blue-violet
+        img[ring] = img[ring] * 0.42 * cool + 0.01
+    else:
+        img[ring] = rgb(colour)
     return img
 
 
@@ -604,12 +654,13 @@ def stamp(img, sprite, x, y, colours, scale=1, flip=False, alpha=1.0):
     return img
 
 
-def parallax(layer, offset):
-    """Scrolls a layer sideways by offset cells (fractions blend smoothly), wrapping around, for
-    depth: far layers move slowly and near layers faster, e.g. parallax(hills, t * 0.5)."""
+def parallax(layer, offset, snap=False):
+    """Scrolls a layer sideways by offset cells, wrapping around, for depth: far layers move
+    slowly and near layers faster, e.g. parallax(hills, t * 0.5). Fractions blend smoothly;
+    snap=True moves in whole cells so solid shapes stay crisp instead of smearing."""
     a = np.asarray(layer, np.float32)
     n = a.shape[1]
-    o = float(offset) % n
+    o = (round(float(offset)) if snap else float(offset)) % n
     i = int(o)
     f = o - i
     a0 = np.roll(a, -i, axis=1)
