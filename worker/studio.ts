@@ -78,7 +78,7 @@ MISTAKES TO AVOID (name them in the brief when a scene invites them)
 - Pillow shading: shading that follows the outline in rings from the centre, so everything looks like a cushion. Shade from the light direction instead: lit side, mid, shadow side.
 - Banding: parallel steps of the same width lined up next to each other (often rings around a glow or stripes in a sky), which show the grid. Vary the widths or dither the transition.
 - Jaggies: uneven staircase edges on slopes and curves. Silhouettes (hills, roofs, mountains) use smooth low-frequency shapes and clean slopes (1:1, 1:2, 2:1); keep fine noise inside the shape, not on its edge.
-- Orphan pixels and speckle: single stray cells read as noise; group detail into clusters.
+- Orphan pixels and speckle: single stray cells read as noise; group detail into clusters. Large ground areas (snow, sand, grass) stay calm: broad shading and a few clusters, never noise all over.
 - Fuzzy forms: soft, dithered edges on solid objects. Solid shapes have hard edges; only light, glow, mist and sky are soft.
 - Mixels: every cell is one size. Make bigger sprites from more cells, never by scaling up a small sprite next to fine detail.
 - Jitter: very slow drifts (clouds, far hills) creep in whole-cell steps on a held clock rather than smearing between cells; a moving gradient under a fixed dither pattern swims, so keep dither on still areas.
@@ -205,6 +205,8 @@ Make it look like crafted pixel art on a glowing dot display, never flat:
 - Solid shapes get hard edges (bool masks, fx.hard, fx.tidy, ellipse soft=0); soft masks are only for light, glow, shadow, mist and sky. Soft edges on solid forms turn into fuzzy speckle once quantized.
 - No pillow shading: light each shape from the brief's light direction (light side, mid, shadow side), not in rings from its centre. Avoid banding: do not stack same-width rings or stripes; vary them or let the dither carry the gradient.
 - One cell size everywhere: draw sprites with fx.stamp at scale=1 (make them bigger with more cells).
+- Big ground areas (snow fields, sand, lawns, still water) are broad, clean shading: a gentle light-to-shadow gradient from the light direction, plus a few deliberate clusters (drifts, footprints, tufts, glints). Never fbm or hash noise across the whole area, and keep them out of the dither field; a glow's dither fades out within a few cells of its source.
+- Smoke, steam and clouds are soft, round puffs that grow and fade as they rise and drift, not a thin line.
 - Shade every shape with 3 tones from its ramp (light side, mid, shadow) and a rim light on the edge facing the light; shadows use the ramp's cool end, never grey.
 - Build it in layers: sky gradient with soft clouds, far background in haze, middle ground, foreground, then light and particles on top.
 - Every surface gets texture and light in clusters: fbm clumps with bright sides facing the light and dark undersides, bark ridges, rippled water. Avoid large flat areas of one colour and avoid single-cell noise.
