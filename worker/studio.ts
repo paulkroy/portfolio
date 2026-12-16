@@ -67,7 +67,8 @@ SCENE RECIPES
 - Water: darker than the sky above it; a flipped, slightly squashed reflection of the scene, broken into horizontal bands that shift left and right; short bright horizontal glints in the path of the main light; a light foam line where it meets the shore.
 - Sunset or sunrise sea: sun low near the horizon, warm path of light across the water, clouds lit from below in peach with violet undersides, sky dithered from deep violet at the top to gold at the horizon.
 - Night: deep blue or violet base (never pure black), a moon with a soft halo and a silver path on water, warm windows or lanterns as focal points, a few twinkling stars, light fog near the ground.
-- Snow: snow is blue-white in shade and warm white in light, with sparkles where light hits it; falling flakes in two or three sizes and speeds; soft blue shadows.
+- Snow: snow is blue-white in shade and warm white in light, with sparkles where light hits it; falling flakes in two or three sizes and speeds; soft blue shadows. Every snow cell uses the snow ramp (blues to white); never let ground or haze colours (green, olive, brown) tint it.
+- Smoke and steam: chunky, readable puffs 3 to 8 cells across, lighter than the sky behind them at night (darker than it in daylight), lit on the side facing the nearest light, growing and fading as they rise and drift with the wind.
 - Rain and neon city: wet ground acting as a mirror for signs, vertical streak rain at an angle, sign colours cycling, puddle ripples, haze around lights.
 - Fire: white-yellow core, orange body, red tips flickering upwards in held steps, embers rising with sway, a warm glow that lights the nearby ground and faces, smoke drifting off.
 - Foliage and trees: clumps of leaves with light tops and dark undersides, trunk with a light edge facing the sun, leaves or petals drifting down, gentle sway in the wind.
@@ -206,7 +207,8 @@ Make it look like crafted pixel art on a glowing dot display, never flat:
 - No pillow shading: light each shape from the brief's light direction (light side, mid, shadow side), not in rings from its centre. Avoid banding: do not stack same-width rings or stripes; vary them or let the dither carry the gradient.
 - One cell size everywhere: draw sprites with fx.stamp at scale=1 (make them bigger with more cells).
 - Big ground areas (snow fields, sand, lawns, still water) are broad, clean shading: a gentle light-to-shadow gradient from the light direction, plus a few deliberate clusters (drifts, footprints, tufts, glints). Never fbm or hash noise across the whole area, and keep them out of the dither field; a glow's dither fades out within a few cells of its source.
-- Smoke, steam and clouds are soft, round puffs that grow and fade as they rise and drift, not a thin line.
+- Smoke, steam and clouds are soft, round puffs that grow and fade as they rise and drift, not a thin line. Make smoke readable: puffs 3 to 8 cells across with a clear value contrast against the sky (lighter at night, darker by day), fading only near the end of their life.
+- Keep each material in its own ramp: snow stays in the snow blues and whites, so haze, fog or fx.mix over it must use snow or sky colours, never a ground colour.
 - Shade every shape with 3 tones from its ramp (light side, mid, shadow) and a rim light on the edge facing the light; shadows use the ramp's cool end, never grey.
 - Build it in layers: sky gradient with soft clouds, far background in haze, middle ground, foreground, then light and particles on top.
 - Every surface gets texture and light in clusters: fbm clumps with bright sides facing the light and dark undersides, bark ridges, rippled water. Avoid large flat areas of one colour and avoid single-cell noise.
